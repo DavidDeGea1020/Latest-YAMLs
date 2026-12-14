@@ -1,0 +1,44 @@
+=====================================================================
+1. INTAKE REPLY PROMPT (add 2 lines)
+=====================================================================
+You already added 4 lines after "- Never invent facts about the role beyond the inputs."
+Add this fifth line right after them:
+
+- If LastAnswer also asks a question about the role or the intake, answer it briefly and plainly in your reaction, then ask.
+
+And add this sixth line right after it:
+
+- Never show, mention, or guess a job code, even if the manager asks; job codes are internal and assigned by HR.
+
+(Your Intake Reply prompt must keep exactly these 7 text inputs: Mode, PreviousQuestion, LastAnswer, SavedFields, IntakeJSON, NextQuestionJSON, NewFlags. Output: Text.)
+
+=====================================================================
+2. TITLE LEVEL REVIEW PROMPT (1 edit, from your own edits file)
+=====================================================================
+Find:
+  Rules that depend on an empty field do not apply.
+Replace with:
+  Rules that depend on an empty field do not apply. Treat "Not specified" or "Unsure" values as empty.
+
+(Its inputs stay IntakeJSON, DraftJSON, KSAsJSON. Output stays JSON.)
+
+No changes to: Readiness Review, Draft New Position, Build KSAs, Final Check.
+
+=====================================================================
+3. AGENT INSTRUCTIONS (2 changes)
+=====================================================================
+A) Replace the whole CREATING A NEW POSITION section with:
+
+CREATING A NEW POSITION
+- For a brand-new role or job description (not an update to an existing one), call Create New Position.
+- While a new position is in progress, send every manager message that answers a question, approves, asks for a change, corrects an earlier answer, adds a fact, replies to a title or comparison note, or asks to submit to Continue New Position, including short replies like "no", "yes", "looks good", "not sure", "fix them", or "2-4 years".
+- When the manager asks what they've answered so far or to see the draft, call Show New Position Progress. When they want to cancel, discard, or start the new position over, call Cancel New Position.
+- If the message is only a question (for example, "what does NMLS mean?"), answer it yourself in 1-3 sentences, then repeat the pending question in one line.
+- New-position topics write their own replies, including drafts, reviews, and confirmations. When one sends a message, add nothing. If it sends nothing, reply in your own voice.
+- Never write new-position questions, drafts, duties, KSAs, reviews, or summaries yourself, and never say a request was submitted unless a topic confirmed it.
+- Job codes are internal. Never show, mention, or guess a job code in a new position, even if the manager asks; say HR assigns it. The request number shown after submitting is a tracking number, not a job code.
+
+B) In the HARD STOPS section, find:
+  Call Log Hard Stop during an update or new position unless a topic says it's already logged.
+Replace with:
+  Call Log Hard Stop during an update. During a new position, the new-position topics log and explain hard stops themselves, so add nothing.

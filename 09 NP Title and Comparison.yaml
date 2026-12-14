@@ -1,0 +1,226 @@
+kind: AdaptiveDialog
+beginDialog:
+  kind: OnRedirect
+  id: main
+  actions:
+    - kind: SetVariable
+      id: decideTitleReview
+      variable: init:Topic.RunTitleReview
+      value: =Global.NP_TitleReviewJSON = "" || Global.NP_TitleReviewedFor <> Global.NP_Intake.RequestedTitle || Global.NP_TitleRerun
+
+    - kind: ConditionGroup
+      id: sendWorkingNote
+      conditions:
+        - id: firstTimeChecks
+          condition: =Not(Global.NP_ComparisonDone)
+          actions:
+            - kind: SendActivity
+              id: sendWorkingNoteFull
+              activity: One moment while I check the title against the work and compare this role with similar existing jobs.
+
+        - id: titleOnlyCheck
+          condition: =Topic.RunTitleReview
+          actions:
+            - kind: SendActivity
+              id: sendWorkingNoteTitle
+              activity: One moment while I check the title against the updated work.
+
+    - kind: ConditionGroup
+      id: runTitleReviewIfNeeded
+      conditions:
+        - id: titleReviewNeeded
+          condition: =Topic.RunTitleReview
+          actions:
+            - kind: InvokeAIBuilderModelAction
+              id: titleLevelReview
+              input:
+                binding:
+                  IntakeJSON: |-
+                    =JSON({captured: Global.NP_Intake, people_leadership: Global.NP_PeopleLeadership, readiness_review: Global.NP_ReadinessJSON})
+                  DraftJSON: =JSON(Global.NP_Draft)
+                  KSAsJSON: =JSON(Global.NP_KSAs)
+              output:
+                binding:
+                  predictionOutput: Topic.TitleOut
+              aIModelId: 4151b531-db27-4273-8af3-36b46ec161d3
+
+            - kind: SetVariable
+              id: saveTitleReviewJSON
+              variable: Global.NP_TitleReviewJSON
+              value: =JSON(Topic.TitleOut.structuredOutput)
+
+            - kind: SetVariable
+              id: saveTitleReviewedFor
+              variable: Global.NP_TitleReviewedFor
+              value: =Global.NP_Intake.RequestedTitle
+
+            - kind: SetVariable
+              id: clearTitleRerun
+              variable: Global.NP_TitleRerun
+              value: =false
+
+            - kind: ConditionGroup
+              id: titleHasConcerns
+              conditions:
+                - id: titleNotConsistent
+                  condition: =Lower(Topic.TitleOut.structuredOutput.result) <> "consistent"
+                  actions:
+                    - kind: SetVariable
+                      id: buildTitleMessage
+                      variable: init:Topic.TitleMsg
+                      value: |-
+                        =If(IsBlank(Global.NP_ChangeNotes), "", Global.NP_ChangeNotes & Char(10) & Char(10)) &
+                        Topic.TitleOut.structuredOutput.manager_message &
+                        If(CountRows(Topic.TitleOut.structuredOutput.questions_for_manager) > 0, Char(10) & Char(10) & Concat(Topic.TitleOut.structuredOutput.questions_for_manager, text, " "), "") &
+                        Char(10) & Char(10) & "You can keep the title as is, propose a different one, or tell me more about the work."
+
+                    - kind: SendActivity
+                      id: sendTitleConcerns
+                      activity: "{Topic.TitleMsg}"
+
+                    - kind: SetVariable
+                      id: setStageTitleReview
+                      variable: Global.NP_Stage
+                      value: ="TitleReview"
+
+                    - kind: SetVariable
+                      id: setCurrentItemTitle
+                      variable: Global.NP_CurrentItem
+                      value: ="Review"
+
+                    - kind: SetVariable
+                      id: setLastAskTitle
+                      variable: Global.NP_LastAsk
+                      value: =Topic.TitleMsg
+
+                    - kind: SetVariable
+                      id: clearChangeNotesTitle
+                      variable: Global.NP_ChangeNotes
+                      value: =""
+
+                    - kind: SetVariable
+                      id: clearDraftChangedTitle
+                      variable: Global.NP_DraftChanged
+                      value: =false
+
+                    - kind: EndDialog
+                      id: endForTitleConcerns
+
+    - kind: ConditionGroup
+      id: runComparisonIfNeeded
+      conditions:
+        - id: comparisonNotDone
+          condition: =Not(Global.NP_ComparisonDone)
+          actions:
+            - kind: InvokeFlowAction
+              id: getJobTitleCatalog
+              output:
+                binding:
+                  catalog: Topic.Catalog
+              flowId: 786b2295-0ae5-f111-84e8-6045bd00574a
+
+            - kind: InvokeAIBuilderModelAction
+              id: findSimilarJobs
+              input:
+                binding:
+                  RequestedTitle: =Global.NP_Intake.RequestedTitle
+                  RoleSummary: |-
+                    ="People leadership: " & Global.NP_PeopleLeadership & ". Department: " & Global.NP_Intake.Department & ". Purpose: " & Global.NP_Draft.purpose & " Duties: " & Concat(Global.NP_Draft.principal_duties, text, " ")
+                  Catalog: =Topic.Catalog
+              output:
+                binding:
+                  predictionOutput: Topic.SimilarOut
+              aIModelId: 848125a3-e0db-48e1-bcda-e00970f32a18
+
+            - kind: SetVariable
+              id: markComparisonDone
+              variable: Global.NP_ComparisonDone
+              value: =true
+
+            - kind: ConditionGroup
+              id: similarJobsFound
+              conditions:
+                - id: hasSimilarJobCodes
+                  condition: =Not(IsBlank(Trim(Topic.SimilarOut.structuredOutput.job_codes)))
+                  actions:
+                    - kind: InvokeFlowAction
+                      id: getJDDetailsForCodes
+                      input:
+                        binding:
+                          text: =Substitute(Topic.SimilarOut.structuredOutput.job_codes, " ", "")
+                      output:
+                        binding:
+                          jobs: Topic.SimilarJobs
+                      flowId: 547ab8ec-0ce5-f111-84ea-6045bd005343
+
+                    - kind: InvokeAIBuilderModelAction
+                      id: compareWithSimilarJobs
+                      input:
+                        binding:
+                          IntakeJSON: |-
+                            =JSON({captured: Global.NP_Intake, people_leadership: Global.NP_PeopleLeadership})
+                          DraftJSON: =JSON(Global.NP_Draft)
+                          KSAsJSON: =JSON(Global.NP_KSAs)
+                          ExistingJobsJSON: =Topic.SimilarJobs
+                      output:
+                        binding:
+                          predictionOutput: Topic.CompareOut
+                      aIModelId: c7ddb012-4a4f-48e0-9521-dfb123110c49
+
+                    - kind: SetVariable
+                      id: saveComparisonJSON
+                      variable: Global.NP_ComparisonJSON
+                      value: =JSON(Topic.CompareOut.structuredOutput)
+
+                    - kind: ConditionGroup
+                      id: comparisonOverlaps
+                      conditions:
+                        - id: overlapFound
+                          condition: =Lower(Topic.CompareOut.structuredOutput.result) = "overlaps"
+                          actions:
+                            - kind: SetVariable
+                              id: buildComparisonMessage
+                              variable: init:Topic.CompareMsg
+                              value: |-
+                                =If(IsBlank(Global.NP_ChangeNotes), "", Global.NP_ChangeNotes & Char(10) & Char(10)) &
+                                Topic.CompareOut.structuredOutput.manager_message &
+                                If(CountRows(Filter(Topic.CompareOut.structuredOutput.comparisons, Lower(similarity) in ["high", "medium"])) > 0,
+                                  Char(10) & Char(10) & Concat(Filter(Topic.CompareOut.structuredOutput.comparisons, Lower(similarity) in ["high", "medium"]), "- **" & title & "**: " & overlap, Char(10)),
+                                  "") &
+                                Char(10) & Char(10) & "If the draft already captures what makes this role different, just say so and we'll move on."
+
+                            - kind: SendActivity
+                              id: sendComparison
+                              activity: "{Topic.CompareMsg}"
+
+                            - kind: SetVariable
+                              id: setStageComparisonReview
+                              variable: Global.NP_Stage
+                              value: ="ComparisonReview"
+
+                            - kind: SetVariable
+                              id: setCurrentItemComparison
+                              variable: Global.NP_CurrentItem
+                              value: ="Review"
+
+                            - kind: SetVariable
+                              id: setLastAskComparison
+                              variable: Global.NP_LastAsk
+                              value: =Topic.CompareMsg
+
+                            - kind: SetVariable
+                              id: clearChangeNotesComparison
+                              variable: Global.NP_ChangeNotes
+                              value: =""
+
+                            - kind: SetVariable
+                              id: clearDraftChangedComparison
+                              variable: Global.NP_DraftChanged
+                              value: =false
+
+                            - kind: EndDialog
+                              id: endForComparison
+
+    - kind: BeginDialog
+      id: goToFinalReview
+      dialog: cr87b_JarvisV2versioncontrol.topic.NPFinalReview

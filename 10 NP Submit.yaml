@@ -1,0 +1,150 @@
+kind: AdaptiveDialog
+beginDialog:
+  kind: OnRedirect
+  id: main
+  actions:
+    - kind: AdaptiveCardPrompt
+      id: submitCard
+      interruptionPolicy:
+        allowInterruption: true
+      card: |-
+        {
+          "type": "AdaptiveCard",
+          "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+          "version": "1.5",
+          "body": [
+            {
+              "type": "TextBlock",
+              "text": "Submit new position request",
+              "weight": "Bolder",
+              "size": "Medium",
+              "wrap": true
+            },
+            {
+              "type": "TextBlock",
+              "text": "Choose the HR business partner who should receive this request.",
+              "wrap": true
+            },
+            {
+              "type": "Input.ChoiceSet",
+              "id": "hrbp",
+              "style": "expanded",
+              "value": "Not sure",
+              "choices": [
+                { "title": "Salisha Baksh", "value": "Salisha Baksh" },
+                { "title": "Elena De Rossi", "value": "Elena De Rossi" },
+                { "title": "Not sure (send to the HR review mailbox)", "value": "Not sure" }
+              ]
+            },
+            {
+              "type": "Input.Toggle",
+              "id": "attest",
+              "title": "I confirm this job description accurately reflects the ongoing duties and requirements of the position as I described them.",
+              "valueOn": "true",
+              "valueOff": "false",
+              "value": "false",
+              "wrap": true
+            }
+          ],
+          "actions": [
+            {
+              "type": "Action.Submit",
+              "title": "Submit request",
+              "data": { "choice": "submit" }
+            },
+            {
+              "type": "Action.Submit",
+              "title": "Make changes first",
+              "associatedInputs": "none",
+              "data": { "choice": "back" }
+            }
+          ]
+        }
+      output:
+        binding:
+          attest: Topic.Attest
+          choice: Topic.CardChoice
+          hrbp: Topic.HRBP
+      outputType:
+        properties:
+          attest: String
+          choice: String
+          hrbp: String
+
+    - kind: ConditionGroup
+      id: handleCardChoice
+      conditions:
+        - id: managerWantsChanges
+          condition: =Topic.CardChoice = "back"
+          actions:
+            - kind: SendActivity
+              id: sendBackToChanges
+              activity: No problem. Tell me what you'd like to change.
+
+            - kind: SetVariable
+              id: setLastAskBack
+              variable: Global.NP_LastAsk
+              value: ="The manager chose to make changes before submitting. I asked what they would like to change in the job description."
+
+        - id: notAttested
+          condition: =Topic.Attest <> "true"
+          actions:
+            - kind: SendActivity
+              id: sendNeedAttestation
+              activity: To submit, the confirmation box needs to be checked. Say **submit** when you're ready, or tell me what you'd like to change.
+
+            - kind: SetVariable
+              id: setLastAskAttest
+              variable: Global.NP_LastAsk
+              value: ="The confirmation box was not checked. I asked the manager to say submit when ready, or tell me what to change."
+
+      elseActions:
+        - kind: ConditionGroup
+          id: recordUnresolvedItems
+          conditions:
+            - id: hasUnresolvedItems
+              condition: =Not(IsBlank(Global.NP_FinalItems))
+              actions:
+                - kind: SetVariable
+                  id: appendUnresolvedToNotes
+                  variable: Global.NP_ManagerNotes
+                  value: =Global.NP_ManagerNotes & "- Submitted without changing these final-check items:" & Char(10) & Global.NP_FinalItems & Char(10)
+
+        - kind: InvokeFlowAction
+          id: saveNewPositionRequest
+          input:
+            binding:
+              text: =Global.NP_Intake.RequestedTitle
+              text_1: =System.User.Email
+              text_2: =Coalesce(Topic.HRBP, "Not sure")
+              text_3: ="I confirm this job description accurately reflects the ongoing duties and requirements of the position as I described them."
+              text_4: =JSON(Global.NP_Intake)
+              text_5: =Global.NP_PeopleLeadership
+              text_6: =JSON(Global.NP_Draft)
+              text_7: =JSON(Global.NP_KSAs)
+              text_8: =Global.NP_TitleReviewJSON
+              text_9: =Global.NP_ComparisonJSON
+              text_10: =Global.NP_FinalCheckJSON
+              text_11: =Global.NP_HardStops
+              text_12: =Global.NP_ManagerNotes
+              text_13: =Global.NP_TitleResponse
+              text_14: =Global.NP_ComparisonResponse
+          output:
+            binding:
+              requestid: Topic.RequestID
+          flowId: 68b6e789-93ee-f111-84e9-6045bd005343
+
+        - kind: SetVariable
+          id: saveRequestID
+          variable: Global.NP_RequestID
+          value: =Topic.RequestID
+
+        - kind: SetVariable
+          id: setStageSubmitted
+          variable: Global.NP_Stage
+          value: ="Submitted"
+
+        - kind: SendActivity
+          id: sendSubmitted
+          activity: |-
+            Your new position request for **{Global.NP_Intake.RequestedTitle}** has been submitted. Your request number is **#{Topic.RequestID}**. It's on its way to {If(Coalesce(Topic.HRBP, "Not sure") = "Not sure", "the HR review mailbox", Topic.HRBP)}, and you'll get an email shortly with your copy of the job description.

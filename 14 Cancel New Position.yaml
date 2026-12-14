@@ -1,0 +1,50 @@
+kind: AdaptiveDialog
+modelDescription: |-
+  Discards the new position request in progress. Use when the manager wants to cancel, discard, abandon, or throw away the new position or new job description they are creating, or start over from scratch. Not for canceling a job description update.
+beginDialog:
+  kind: OnRecognizedIntent
+  id: main
+  intent: {}
+  actions:
+    - kind: ConditionGroup
+      id: checkSomethingToCancel
+      conditions:
+        - id: nothingToCancel
+          condition: =IsBlank(Global.NP_Stage) || Global.NP_Stage = "Submitted"
+          actions:
+            - kind: SendActivity
+              id: sendNothingToCancel
+              activity: There's no new position request in progress to cancel.
+
+            - kind: EndDialog
+              id: endNothingToCancel
+
+    - kind: Question
+      id: confirmDiscard
+      interruptionPolicy:
+        allowInterruption: true
+      alwaysPrompt: true
+      variable: init:Topic.ConfirmDiscard
+      prompt: |-
+        Discard the new position request{If(IsBlank(Global.NP_Intake.RequestedTitle), "", " for **" & Global.NP_Intake.RequestedTitle & "**")}? Everything entered so far will be cleared. (**yes** to discard, **no** to keep it)
+      entity: BooleanPrebuiltEntity
+
+    - kind: ConditionGroup
+      id: handleDiscardChoice
+      conditions:
+        - id: discardConfirmed
+          condition: =Topic.ConfirmDiscard = true
+          actions:
+            - kind: SetVariable
+              id: clearStage
+              variable: Global.NP_Stage
+              value: =""
+
+            - kind: SendActivity
+              id: sendDiscarded
+              activity: Done, it's discarded. Whenever you want to start a new one, just tell me the title you have in mind.
+
+      elseActions:
+        - kind: SendActivity
+          id: sendKept
+          activity: Kept it. Just reply to my last message whenever you're ready to keep going.

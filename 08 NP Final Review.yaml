@@ -1,0 +1,120 @@
+kind: AdaptiveDialog
+beginDialog:
+  kind: OnRedirect
+  id: main
+  actions:
+    - kind: SetVariable
+      id: buildSystemFlags
+      variable: init:Topic.SystemFlags
+      value: |-
+        =ForAll(
+          Filter(
+            Table(
+              {Show: Global.NP_Intake.HasDirectReports = "Yes" && (Global.NP_Intake.DirectReportCount = "0" || Global.NP_Intake.DirectReportCount = "1"), Flag: "People leadership review: fewer than 2 direct reports."},
+              {Show: Global.NP_Intake.NMLS = "Unsure", Flag: "HR and Compliance review: the manager is unsure whether NMLS registration is required."},
+              {Show: "Unsure about sales:" in Global.NP_Intake.ClassificationNotes, Flag: "Sales/RM review: the manager is unsure whether the role carries sales goals."},
+              {Show: "Unsure about relationship manager:" in Global.NP_Intake.ClassificationNotes, Flag: "Sales/RM review: the manager is unsure whether the role manages a client portfolio."},
+              {Show: "Direct reports undecided:" in Global.NP_Intake.ClassificationNotes, Flag: "People leadership review: direct reports are undecided."},
+              {Show: "Referral only:" in Global.NP_Intake.ClassificationNotes, Flag: "Sales/RM review: referral-only activity; HR to determine the Sales designation."},
+              {Show: "No hiring involvement:" in Global.NP_Intake.ClassificationNotes, Flag: "People leadership review: manager reports no hiring involvement; HR to confirm whether omitting hiring duties is appropriate."},
+              {Show: "Reporting outside supervisor's area:" in Global.NP_Intake.ClassificationNotes, Flag: "Job Architecture review: role reports outside the supervisor's usual area; HR to confirm the reporting line."}
+            ),
+            Show
+          ),
+          Flag
+        )
+
+    - kind: InvokeAIBuilderModelAction
+      id: runFinalCheck
+      input:
+        binding:
+          IntakeJSON: |-
+            =JSON({captured: Global.NP_Intake, people_leadership: Global.NP_PeopleLeadership, system_flags: Topic.SystemFlags})
+          DraftJSON: =JSON(Global.NP_Draft)
+          KSAsJSON: =JSON(Global.NP_KSAs)
+          ReviewsJSON: |-
+            =JSON({readiness_review: Global.NP_ReadinessJSON, title_review: Global.NP_TitleReviewJSON, comparison: Global.NP_ComparisonJSON, title_manager_response: Global.NP_TitleResponse, comparison_manager_response: Global.NP_ComparisonResponse, manager_notes: Global.NP_ManagerNotes})
+      output:
+        binding:
+          predictionOutput: Topic.FinalOut
+      aIModelId: ee32d2cb-e6c5-4f65-900d-a77c0858bd0d
+
+    - kind: SetVariable
+      id: saveFinalCheckJSON
+      variable: Global.NP_FinalCheckJSON
+      value: =JSON(Topic.FinalOut.structuredOutput)
+
+    - kind: SetVariable
+      id: saveFinalItems
+      variable: Global.NP_FinalItems
+      value: |-
+        =Concat(Topic.FinalOut.structuredOutput.items_to_resolve, "- " & section & ": " & text, Char(10))
+
+    - kind: SetVariable
+      id: buildFinalMessage
+      variable: init:Topic.FinalMsg
+      value: |-
+        =If(IsBlank(Global.NP_ChangeNotes), "", Global.NP_ChangeNotes & Char(10) & Char(10)) &
+        "Here's the complete job description." & Char(10) & Char(10) &
+        "**" & Global.NP_Intake.RequestedTitle & "**" & Char(10) & Char(10) &
+        "**Purpose**" & Char(10) & Global.NP_Draft.purpose &
+        Char(10) & Char(10) & "---" & Char(10) & Char(10) &
+        "**Principal Duties and Responsibilities**" & Char(10) &
+        Concat(Sequence(CountRows(Global.NP_Draft.principal_duties)), Text(Value) & ". " & Index(Global.NP_Draft.principal_duties, Value).text, Char(10)) &
+        Char(10) & Char(10) & "---" & Char(10) & Char(10) &
+        "**As you indicated**" & Char(10) &
+        "- Direct reports: " & If(Global.NP_Intake.HasDirectReports = "Yes", "Yes" & If(IsBlank(Global.NP_Intake.DirectReportCount), "", " (" & Global.NP_Intake.DirectReportCount & ")"), If(Global.NP_Intake.HasDirectReports = "No", "None", "Not sure")) & Char(10) &
+        "- Sales goals: " & Coalesce(Global.NP_Intake.Sales, "Not sure") & Char(10) &
+        "- Client portfolio: " & Coalesce(Global.NP_Intake.RelationshipManager, "Not sure") & Char(10) &
+        "- NMLS registration: " & Coalesce(Global.NP_Intake.NMLS, "Not sure") &
+        Char(10) & Char(10) & "---" & Char(10) & Char(10) &
+        "**Education**" & Char(10) & Coalesce(Substitute(Global.NP_Draft.education, Char(10), Char(10) & Char(10)), "Not specified") &
+        Char(10) & Char(10) & "---" & Char(10) & Char(10) &
+        "**Work Experience**" & Char(10) & Coalesce(Concat(Global.NP_Draft.work_experience, text, Char(10) & Char(10)), "Not specified") &
+        Char(10) & Char(10) & "---" & Char(10) & Char(10) &
+        "**Knowledge, Skills, and Abilities**" & Char(10) &
+        Concat(Global.NP_KSAs.knowledge, "- " & text, Char(10)) & Char(10) &
+        Concat(Global.NP_KSAs.skills, "- " & text, Char(10)) & Char(10) &
+        Concat(Global.NP_KSAs.abilities, "- " & text, Char(10)) &
+        Char(10) & Char(10) & "---" & Char(10) & Char(10) &
+        "**Certifications and Licenses**" & Char(10) & Coalesce(Global.NP_Draft.certifications, "None") &
+        Char(10) & Char(10) & "---" & Char(10) & Char(10) &
+        If(CountRows(Topic.FinalOut.structuredOutput.items_to_resolve) > 0,
+          "**A few things worth a look before you submit:**" & Char(10) &
+          Concat(Topic.FinalOut.structuredOutput.items_to_resolve, "- **" & section & ":** " & text, Char(10)) &
+          Char(10) & Char(10) &
+          "I can fix these for you, you can tell me what you'd like changed, or you can submit as is.",
+          "Everything lines up with what you described. Ready to submit, or is there anything you'd like to change?")
+
+    - kind: SendActivity
+      id: sendFinalReview
+      activity: "{Topic.FinalMsg}"
+
+    - kind: SetVariable
+      id: setStageFinalReview
+      variable: Global.NP_Stage
+      value: ="FinalReview"
+
+    - kind: SetVariable
+      id: setCurrentItemReviewFinal
+      variable: Global.NP_CurrentItem
+      value: ="Review"
+
+    - kind: SetVariable
+      id: setLastAskFinal
+      variable: Global.NP_LastAsk
+      value: |-
+        ="I showed the complete job description for a final review." &
+        If(CountRows(Topic.FinalOut.structuredOutput.items_to_resolve) > 0,
+          " I listed these items the manager could fix: " & Concat(Topic.FinalOut.structuredOutput.items_to_resolve, section & ": " & text, " | ") & ". I offered to fix them, or the manager can ask for other changes or submit as is.",
+          " Everything was consistent, and I asked whether they are ready to submit or want any changes.")
+
+    - kind: SetVariable
+      id: clearChangeNotesFinal
+      variable: Global.NP_ChangeNotes
+      value: =""
+
+    - kind: SetVariable
+      id: clearDraftChangedFinal
+      variable: Global.NP_DraftChanged
+      value: =false

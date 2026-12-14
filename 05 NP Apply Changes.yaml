@@ -1,0 +1,69 @@
+kind: AdaptiveDialog
+beginDialog:
+  kind: OnRedirect
+  id: main
+  actions:
+    - kind: SetVariable
+      id: copyRevRequest
+      variable: init:Topic.Rev
+      value: =Global.NP_RevRequest
+
+    - kind: SetVariable
+      id: resetChangeNotes
+      variable: Global.NP_ChangeNotes
+      value: =""
+
+    - kind: ConditionGroup
+      id: reviseDraftIfNeeded
+      conditions:
+        - id: targetIncludesDraft
+          condition: =Global.NP_ChangeTarget in ["draft", "both"]
+          actions:
+            - kind: BeginDialog
+              id: runBuildDraft
+              dialog: cr87b_JarvisV2versioncontrol.topic.NPBuildDraft
+
+            - kind: SetVariable
+              id: markDraftChanged
+              variable: Global.NP_DraftChanged
+              value: =true
+
+            - kind: SetVariable
+              id: setDraftChangeNotes
+              variable: Global.NP_ChangeNotes
+              value: |-
+                =If(IsBlank(Global.NP_Draft.change_summary), "", Global.NP_Draft.change_summary) &
+                If(CountRows(Global.NP_Draft.notes_for_manager) > 0, " " & Concat(Global.NP_Draft.notes_for_manager, text, " "), "") &
+                If(CountRows(Global.NP_Draft.questions_for_manager) > 0, Char(10) & Char(10) & "**One question:** " & First(Global.NP_Draft.questions_for_manager).text, "")
+
+    - kind: ConditionGroup
+      id: reviseKSAsIfNeeded
+      conditions:
+        - id: ksasExistAndAffected
+          condition: =Global.NP_HasKSAs && Global.NP_ChangeTarget in ["draft", "ksas", "both"]
+          actions:
+            - kind: SetVariable
+              id: setKSARevRequest
+              variable: Global.NP_KSARevRequest
+              value: |-
+                =If(Global.NP_ChangeTarget in ["ksas", "both"], Topic.Rev & " ", "") &
+                If(Global.NP_ChangeTarget in ["draft", "both"], "The Purpose or duties may have just been revised: make every supports reference match the current duty numbers, and revise or remove any KSA tied to a duty that no longer exists. Keep everything else word for word.", "")
+
+            - kind: BeginDialog
+              id: runBuildKSAs
+              dialog: cr87b_JarvisV2versioncontrol.topic.NPBuildKSAs
+
+            - kind: SetVariable
+              id: addKSAChangeNotes
+              variable: Global.NP_ChangeNotes
+              value: |-
+                =Global.NP_ChangeNotes &
+                If(Global.NP_ChangeTarget in ["ksas", "both"] && Not(IsBlank(Global.NP_KSAs.change_summary)) && Global.NP_KSAs.change_summary <> "No changes requested.",
+                  If(IsBlank(Global.NP_ChangeNotes), "", Char(10) & Char(10)) & Global.NP_KSAs.change_summary &
+                  If(CountRows(Global.NP_KSAs.notes_for_manager) > 0, " " & Concat(Global.NP_KSAs.notes_for_manager, text, " "), ""),
+                  "")
+
+    - kind: SetVariable
+      id: resetChangeTarget
+      variable: Global.NP_ChangeTarget
+      value: ="none"

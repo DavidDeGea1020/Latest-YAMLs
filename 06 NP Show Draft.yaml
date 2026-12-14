@@ -1,0 +1,58 @@
+kind: AdaptiveDialog
+beginDialog:
+  kind: OnRedirect
+  id: main
+  actions:
+    - kind: SetVariable
+      id: buildDraftMessage
+      variable: init:Topic.DraftMsg
+      value: |-
+        =If(Not(IsBlank(Global.NP_Draft.change_summary)) && Global.NP_Draft.change_summary <> "No changes requested.", Global.NP_Draft.change_summary & Char(10) & Char(10), "") &
+        If(IsBlank(Global.NP_Intake.RequestedTitle), "", "**" & Global.NP_Intake.RequestedTitle & "**" & Char(10) & Char(10)) &
+        "**Purpose**" & Char(10) & Global.NP_Draft.purpose &
+        Char(10) & Char(10) & "---" & Char(10) & Char(10) &
+        "**Principal Duties and Responsibilities**" & Char(10) &
+        Concat(Sequence(CountRows(Global.NP_Draft.principal_duties)), Text(Value) & ". " & Index(Global.NP_Draft.principal_duties, Value).text, Char(10)) &
+        Char(10) & Char(10) & "---" & Char(10) & Char(10) &
+        "**Education**" & Char(10) & Coalesce(Substitute(Global.NP_Draft.education, Char(10), Char(10) & Char(10)), "Not specified") &
+        Char(10) & Char(10) & "---" & Char(10) & Char(10) &
+        "**Work Experience**" & Char(10) & Coalesce(Concat(Global.NP_Draft.work_experience, text, Char(10) & Char(10)), "Not specified") &
+        Char(10) & Char(10) & "---" & Char(10) & Char(10) &
+        "**Certifications and Licenses**" & Char(10) & Coalesce(Global.NP_Draft.certifications, "None") &
+        If(CountRows(Global.NP_Draft.notes_for_manager) > 0, Char(10) & Char(10) & Concat(Global.NP_Draft.notes_for_manager, "_" & text & "_", Char(10) & Char(10)), "") &
+        If(CountRows(Global.NP_Draft.questions_for_manager) > 0, Char(10) & Char(10) & "**One optional question:** " & First(Global.NP_Draft.questions_for_manager).text, "") &
+        Char(10) & Char(10) &
+        If(CountRows(Global.NP_Draft.questions_for_manager) > 0,
+          "Do the Purpose and duties look right? Answer the question above if you'd like, or tell me anything you'd like to change.",
+          "Do the Purpose and duties look right, or is there anything you'd like to change?")
+
+    - kind: SendActivity
+      id: sendDraft
+      activity: "{Topic.DraftMsg}"
+
+    - kind: SetVariable
+      id: setStageDraftReview
+      variable: Global.NP_Stage
+      value: ="DraftReview"
+
+    - kind: SetVariable
+      id: setCurrentItemReview
+      variable: Global.NP_CurrentItem
+      value: ="Review"
+
+    - kind: SetVariable
+      id: setLastAskDraft
+      variable: Global.NP_LastAsk
+      value: |-
+        ="I showed the draft Purpose, Principal Duties and Responsibilities (numbered), Education, Work Experience, and Certifications, and asked whether the Purpose and duties look right or what to change." &
+        If(CountRows(Global.NP_Draft.questions_for_manager) > 0, " Optional open question: " & First(Global.NP_Draft.questions_for_manager).text, "")
+
+    - kind: SetVariable
+      id: clearChangeNotesDraft
+      variable: Global.NP_ChangeNotes
+      value: =""
+
+    - kind: SetVariable
+      id: clearDraftChangedDraft
+      variable: Global.NP_DraftChanged
+      value: =false

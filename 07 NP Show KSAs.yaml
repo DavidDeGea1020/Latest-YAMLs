@@ -1,0 +1,57 @@
+kind: AdaptiveDialog
+beginDialog:
+  kind: OnRedirect
+  id: main
+  actions:
+    - kind: SetVariable
+      id: buildKSAMessage
+      variable: init:Topic.KSAMsg
+      value: |-
+        =If(IsBlank(Global.NP_ChangeNotes), "", Global.NP_ChangeNotes & Char(10) & Char(10)) &
+        If(Global.NP_DraftChanged,
+          "**Principal Duties and Responsibilities** (updated)" & Char(10) &
+          Concat(Sequence(CountRows(Global.NP_Draft.principal_duties)), Text(Value) & ". " & Index(Global.NP_Draft.principal_duties, Value).text, Char(10)) &
+          Char(10) & Char(10) & "---" & Char(10) & Char(10),
+          "") &
+        "**Knowledge, Skills, and Abilities**" & Char(10) & Char(10) &
+        "**Knowledge**" & Char(10) & Concat(Global.NP_KSAs.knowledge, "- " & text & " _(" & supports & ")_", Char(10)) &
+        Char(10) & Char(10) &
+        "**Skills**" & Char(10) & Concat(Global.NP_KSAs.skills, "- " & text & " _(" & supports & ")_", Char(10)) &
+        Char(10) & Char(10) &
+        "**Abilities**" & Char(10) & Concat(Global.NP_KSAs.abilities, "- " & text & " _(" & supports & ")_", Char(10)) &
+        If(IsBlank(Global.NP_ChangeNotes) && CountRows(Global.NP_KSAs.notes_for_manager) > 0, Char(10) & Char(10) & Concat(Global.NP_KSAs.notes_for_manager, "_" & text & "_", Char(10) & Char(10)), "") &
+        If(CountRows(Global.NP_KSAs.questions_for_manager) > 0, Char(10) & Char(10) & "**One question:** " & First(Global.NP_KSAs.questions_for_manager).text, "") &
+        Char(10) & Char(10) &
+        "Do these KSAs fit the role? Tell me anything you'd like to add, change, or remove."
+
+    - kind: SendActivity
+      id: sendKSAs
+      activity: "{Topic.KSAMsg}"
+
+    - kind: SetVariable
+      id: setStageKSAReview
+      variable: Global.NP_Stage
+      value: ="KSAReview"
+
+    - kind: SetVariable
+      id: setCurrentItemReviewKSA
+      variable: Global.NP_CurrentItem
+      value: ="Review"
+
+    - kind: SetVariable
+      id: setLastAskKSAs
+      variable: Global.NP_LastAsk
+      value: |-
+        ="I showed the Knowledge, Skills, and Abilities (each tied to duty numbers) and asked whether they fit the role or what to add, change, or remove." &
+        If(IsBlank(Global.NP_ChangeNotes), "", " I also said: " & Global.NP_ChangeNotes) &
+        If(CountRows(Global.NP_KSAs.questions_for_manager) > 0, " Open question: " & First(Global.NP_KSAs.questions_for_manager).text, "")
+
+    - kind: SetVariable
+      id: clearChangeNotesKSA
+      variable: Global.NP_ChangeNotes
+      value: =""
+
+    - kind: SetVariable
+      id: clearDraftChangedKSA
+      variable: Global.NP_DraftChanged
+      value: =false

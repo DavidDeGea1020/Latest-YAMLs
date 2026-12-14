@@ -1,0 +1,37 @@
+OUTPUT FORMAT FIXES (do these before pasting the topic YAML)
+
+Why: Copilot Studio learns each prompt's output shape from the JSON example you paste in
+Output > JSON > Edit format. If an array in that example is empty ([]), it doesn't know what fields
+the array's items have. The topics then fail to paste with errors like "ask is not recognized" or
+"text is not recognized".
+
+Three of your prompts have empty arrays in places the topics read:
+  - Readiness Review: questions (the topics read ask and section)
+  - Draft New Position: notes_for_manager, questions_for_manager (the topics read text)
+  - Build KSAs: notes_for_manager, questions_for_manager (the topics read text)
+
+Fix: for each prompt, open it -> Output: JSON -> Edit format -> replace the example with the one below -> Apply -> Save.
+Do NOT change the prompt's instruction text. Your instructions still say "Return [] when there is nothing to
+report", so the real outputs are unchanged. Only the format example gets sample items.
+
+=====================================================================
+READINESS REVIEW (paste into Output > JSON > Edit format)
+=====================================================================
+{"ready_to_draft": false, "section_readiness": [{"section": "Purpose", "status": "ready", "note": ""}, {"section": "Principal Duties", "status": "thin", "note": "Fewer than five regular activities."}, {"section": "People Leadership", "status": "ready", "note": "Covered later in the intake."}, {"section": "Scope and Decisions", "status": "ready", "note": ""}], "questions": [{"ask": "Could you share a few more of the role's regular tasks, such as reconciling payroll to the general ledger?", "why": "Fewer than five regular activities.", "section": "Principal Duties"}], "governance_concerns": ["The reason given appears to be retaining a specific employee."], "hr_flags": ["Job Architecture review: the business reason centers on one employee."]}
+
+=====================================================================
+DRAFT NEW POSITION (paste into Output > JSON > Edit format)
+=====================================================================
+{"purpose": "The Wire Operations Specialist II is responsible for processing outgoing and incoming wires accurately and on time.", "principal_duties": [{"text": "Reviews and releases outgoing wire requests after verifying callbacks and authorizations."}], "education": "Bachelor's Degree in Finance or related field. Preferred Or\nAn equivalent combination of education and relevant professional experience may be considered in lieu of a degree.", "work_experience": [{"text": "2-4 years of wire transfer operations experience. Required"}], "certifications": "", "change_summary": "Added a duty for reviewing wire exceptions.", "notes_for_manager": [{"text": "Sales is Yes, so the standard sales-goal duty stays in the duties."}], "questions_for_manager": [{"text": "Does this role take part in interviews or hiring recommendations?"}], "hr_flags": [{"text": "Open question for HR: whether the experience is required or preferred."}]}
+
+=====================================================================
+BUILD KSAs (paste into Output > JSON > Edit format)
+=====================================================================
+{"knowledge": [{"text": "Working knowledge of wire transfer operations and Federal Reserve wire systems.", "supports": "Duties 1, 3"}], "skills": [{"text": "Proficiency in reconciling general ledger accounts.", "supports": "Duty 4"}], "abilities": [{"text": "Ability to meet daily processing deadlines accurately.", "supports": "Duties 1, 2"}], "change_summary": "Removed the last ability.", "notes_for_manager": [{"text": "Each KSA ties to the duties shown in parentheses."}], "questions_for_manager": [{"text": "What are the role's main duties?"}], "hr_flags": [{"text": "People leadership review: Lead title manages people."}]}
+
+=====================================================================
+ALREADY FINE (no change needed)
+=====================================================================
+Title Level Review and Final Check: their examples already have one item in each array the topics read.
+Interpret Manager Reply, Find Similar Jobs, Compare With Similar Jobs: use the OUTPUT EXAMPLE at the bottom
+of their files, which already has sample items.

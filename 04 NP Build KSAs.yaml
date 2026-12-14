@@ -1,0 +1,33 @@
+kind: AdaptiveDialog
+beginDialog:
+  kind: OnRedirect
+  id: main
+  actions:
+    - kind: InvokeAIBuilderModelAction
+      id: buildKSAs
+      input:
+        binding:
+          IntakeJSON: |-
+            =JSON({captured: Global.NP_Intake, people_leadership: Global.NP_PeopleLeadership})
+          DraftJSON: =JSON(Global.NP_Draft)
+          CurrentKSAs: =If(Global.NP_HasKSAs, JSON(Global.NP_KSAs), "")
+          RevisionRequest: =If(Global.NP_HasKSAs, Global.NP_KSARevRequest, "")
+      output:
+        binding:
+          predictionOutput: Topic.KSAOut
+      aIModelId: e7ba673a-00c7-473f-8690-8596f68724ef
+
+    - kind: SetVariable
+      id: saveKSAs
+      variable: init:Global.NP_KSAs
+      value: =Topic.KSAOut.structuredOutput
+
+    - kind: SetVariable
+      id: markHasKSAs
+      variable: Global.NP_HasKSAs
+      value: =true
+
+    - kind: SetVariable
+      id: clearKSARevRequest
+      variable: Global.NP_KSARevRequest
+      value: =""

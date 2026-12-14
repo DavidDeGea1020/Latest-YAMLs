@@ -1,0 +1,32 @@
+kind: AdaptiveDialog
+beginDialog:
+  kind: OnRedirect
+  id: main
+  actions:
+    - kind: InvokeAIBuilderModelAction
+      id: draftNewPosition
+      input:
+        binding:
+          IntakeJSON: |-
+            =JSON({captured: Global.NP_Intake, people_leadership: Global.NP_PeopleLeadership, readiness_review: Global.NP_ReadinessJSON})
+          CurrentDraft: =If(Global.NP_HasDraft, JSON(Global.NP_Draft), "")
+          RevisionRequest: =If(Global.NP_HasDraft, Global.NP_RevRequest, "")
+      output:
+        binding:
+          predictionOutput: Topic.DraftOut
+      aIModelId: d0b1447a-903e-42d5-b19d-8faa15afe586
+
+    - kind: SetVariable
+      id: saveDraft
+      variable: init:Global.NP_Draft
+      value: =Topic.DraftOut.structuredOutput
+
+    - kind: SetVariable
+      id: markHasDraft
+      variable: Global.NP_HasDraft
+      value: =true
+
+    - kind: SetVariable
+      id: clearRevRequest
+      variable: Global.NP_RevRequest
+      value: =""

@@ -1,0 +1,165 @@
+kind: AdaptiveDialog
+beginDialog:
+  kind: OnRedirect
+  id: main
+  actions:
+    - kind: SetVariable
+      id: setAction
+      variable: init:Topic.Action
+      value: =Global.NP_Interp.structuredOutput.action
+
+    - kind: SetVariable
+      id: setFactChange
+      variable: init:Topic.FactChange
+      value: =Not(IsBlank(Global.NP_Interp.structuredOutput.changed_fields))
+
+    - kind: SetVariable
+      id: setTarget
+      variable: init:Topic.Target
+      value: |-
+        =If(Global.NP_Interp.structuredOutput.revision_target in ["draft", "ksas", "both"], Global.NP_Interp.structuredOutput.revision_target, If(Topic.FactChange, "draft", "none"))
+
+    - kind: SetVariable
+      id: setRev
+      variable: init:Topic.Rev
+      value: |-
+        =Trim(Global.NP_Interp.structuredOutput.revision_request & If(Topic.FactChange, " Reflect these corrected facts from the manager: " & Global.NP_Interp.structuredOutput.saved_summary & ".", ""))
+
+    - kind: SetVariable
+      id: setApproved
+      variable: init:Topic.Approved
+      value: =Topic.Action in ["approve", "submit", "skip"]
+
+    - kind: SetVariable
+      id: resetDraftChanged
+      variable: Global.NP_DraftChanged
+      value: =false
+
+    - kind: SetVariable
+      id: resetChangeNotes
+      variable: Global.NP_ChangeNotes
+      value: =""
+
+    - kind: ConditionGroup
+      id: recordManagerResponses
+      conditions:
+        - id: respondingToTitleReview
+          condition: =Global.NP_Stage = "TitleReview"
+          actions:
+            - kind: SetVariable
+              id: appendTitleResponse
+              variable: Global.NP_TitleResponse
+              value: =Trim(Global.NP_TitleResponse & " " & System.Activity.Text)
+
+        - id: respondingToComparison
+          condition: =Global.NP_Stage = "ComparisonReview"
+          actions:
+            - kind: SetVariable
+              id: appendComparisonResponse
+              variable: Global.NP_ComparisonResponse
+              value: =Trim(Global.NP_ComparisonResponse & " " & System.Activity.Text)
+
+    - kind: ConditionGroup
+      id: applyChangesIfAny
+      conditions:
+        - id: hasContentChange
+          condition: =Topic.Target <> "none"
+          actions:
+            - kind: SetVariable
+              id: passChangeTarget
+              variable: Global.NP_ChangeTarget
+              value: =Topic.Target
+
+            - kind: SetVariable
+              id: passRevRequest
+              variable: Global.NP_RevRequest
+              value: =Topic.Rev
+
+            - kind: BeginDialog
+              id: runApplyChanges
+              dialog: cr87b_JarvisV2versioncontrol.topic.NPApplyChanges
+
+    - kind: ConditionGroup
+      id: nextStepByStage
+      conditions:
+        - id: draftRevised
+          condition: =Global.NP_Stage = "DraftReview" && Topic.Target <> "none"
+          actions:
+            - kind: BeginDialog
+              id: showRevisedDraft
+              dialog: cr87b_JarvisV2versioncontrol.topic.NPShowDraft
+
+        - id: draftApproved
+          condition: =Global.NP_Stage = "DraftReview" && Topic.Approved
+          actions:
+            - kind: SetVariable
+              id: clearKSARevForFirstBuild
+              variable: Global.NP_KSARevRequest
+              value: =""
+
+            - kind: BeginDialog
+              id: buildFirstKSAs
+              dialog: cr87b_JarvisV2versioncontrol.topic.NPBuildKSAs
+
+            - kind: BeginDialog
+              id: showFirstKSAs
+              dialog: cr87b_JarvisV2versioncontrol.topic.NPShowKSAs
+
+        - id: ksasRevised
+          condition: =Global.NP_Stage = "KSAReview" && Topic.Target <> "none"
+          actions:
+            - kind: BeginDialog
+              id: showRevisedKSAs
+              dialog: cr87b_JarvisV2versioncontrol.topic.NPShowKSAs
+
+        - id: ksasApproved
+          condition: =Global.NP_Stage = "KSAReview" && Topic.Approved
+          actions:
+            - kind: BeginDialog
+              id: goToTitleAfterKSAs
+              dialog: cr87b_JarvisV2versioncontrol.topic.NPTitleandComparison
+
+        - id: titleReviewReply
+          condition: =Global.NP_Stage = "TitleReview"
+          actions:
+            - kind: SetVariable
+              id: setTitleRerun
+              variable: Global.NP_TitleRerun
+              value: =Topic.Target <> "none"
+
+            - kind: BeginDialog
+              id: goToTitleAfterTitleReply
+              dialog: cr87b_JarvisV2versioncontrol.topic.NPTitleandComparison
+
+        - id: comparisonReplyWithChange
+          condition: =Global.NP_Stage = "ComparisonReview" && Topic.Target <> "none"
+          actions:
+            - kind: BeginDialog
+              id: goToTitleAfterComparisonChange
+              dialog: cr87b_JarvisV2versioncontrol.topic.NPTitleandComparison
+
+        - id: comparisonReply
+          condition: =Global.NP_Stage = "ComparisonReview"
+          actions:
+            - kind: BeginDialog
+              id: goToFinalAfterComparison
+              dialog: cr87b_JarvisV2versioncontrol.topic.NPFinalReview
+
+        - id: finalChanges
+          condition: =Global.NP_Stage = "FinalReview" && Topic.Target <> "none"
+          actions:
+            - kind: BeginDialog
+              id: goToTitleAfterFinalChange
+              dialog: cr87b_JarvisV2versioncontrol.topic.NPTitleandComparison
+
+        - id: finalApproved
+          condition: =Global.NP_Stage = "FinalReview" && Topic.Approved
+          actions:
+            - kind: BeginDialog
+              id: goToSubmit
+              dialog: cr87b_JarvisV2versioncontrol.topic.NPSubmit
+
+      elseActions:
+        - kind: SendActivity
+          id: sendNudge
+          activity: Just let me know if this looks right, or tell me what you'd like to change.
