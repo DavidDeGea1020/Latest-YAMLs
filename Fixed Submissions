@@ -1,0 +1,270 @@
+kind: AdaptiveDialog
+beginDialog:
+  kind: OnRedirect
+  id: main
+  actions:
+    - kind: ConditionGroup
+      id: conditionGroup_snGuard
+      conditions:
+        - id: conditionItem_snAlready
+          condition: =!IsBlank(Global.NP_RequestID)
+          actions:
+            - kind: SendActivity
+              id: sendActivity_snAlready
+              activity: "This new position was already submitted to HR (reference **#{Global.NP_RequestID}**). If you need to create another position, just let me know."
+
+            - kind: EndDialog
+              id: endDialog_snAlready
+
+    - kind: SetVariable
+      id: setVariable_snTitle
+      variable: Topic.TitleShown
+      value: =If(IsBlank(Trim(Global.NP_Intake.RequestedTitle)), "your new position", Trim(Global.NP_Intake.RequestedTitle))
+
+    - kind: SetVariable
+      id: setVariable_snAttestText
+      variable: Topic.AttestationText
+      value: "By submitting, I confirm that: (1) This job description reflects the ongoing duties and requirements of the new position. (2) It describes the job, not a specific candidate or employee. (3) The information and business reason I provided are accurate and complete to the best of my knowledge. (4) I understand this position is not final or official until it has been reviewed and approved by HR. (5) I understand I will receive updates throughout the HR review process, including any questions, requested changes, notes, or approval decisions. I understand HR will review this request, and the position is not created until HR approves it."
+
+    - kind: SetVariable
+      id: setVariable_snAttestTries
+      variable: Topic.AttestTries
+      value: =0
+
+    - kind: AdaptiveCardPrompt
+      id: adaptiveCardPrompt_snCard
+      card: |-
+        {
+            "type": "AdaptiveCard",
+            "$schema": "https://adaptivecards.io/schemas/adaptive-card.json",
+            "version": "1.5",
+            "body": [
+                {
+                    "type": "TextBlock",
+                    "text": "Before you submit",
+                    "weight": "Bolder",
+                    "size": "Medium",
+                    "wrap": true
+                },
+                {
+                    "type": "Input.ChoiceSet",
+                    "id": "hrbpChoice",
+                    "label": "Send to HR Business Partner",
+                    "style": "expanded",
+                    "isRequired": true,
+                    "errorMessage": "Please select an HR Business Partner.",
+                    "choices": [
+                        {
+                            "title": "Salisha Baksh",
+                            "value": "Salisha Baksh"
+                        },
+                        {
+                            "title": "Elena De Rossi",
+                            "value": "Elena De Rossi"
+                        }
+                    ]
+                },
+                {
+                    "type": "TextBlock",
+                    "text": "By submitting, I confirm that:",
+                    "wrap": true,
+                    "spacing": "Medium"
+                },
+                {
+                    "type": "TextBlock",
+                    "text": "- This job description reflects the ongoing duties and requirements of the new position.\n- It describes the job, not a specific candidate or employee.\n- The information and business reason I provided are accurate and complete to the best of my knowledge.",
+                    "wrap": true,
+                    "spacing": "Small"
+                },
+                {
+                    "type": "TextBlock",
+                    "text": "- I understand this position is not final or official until it has been reviewed and approved by HR.",
+                    "weight": "Bolder",
+                    "wrap": true,
+                    "spacing": "None"
+                },
+                {
+                    "type": "TextBlock",
+                    "text": "- I understand I will receive updates throughout the HR review process, including any questions, requested changes, notes, or approval decisions.",
+                    "wrap": true,
+                    "spacing": "None"
+                },
+                {
+                    "type": "Input.Toggle",
+                    "id": "attestCheck",
+                    "title": "I confirm the statements above",
+                    "valueOn": "yes",
+                    "valueOff": "no",
+                    "value": "no",
+                    "isRequired": true,
+                    "errorMessage": "Please confirm to submit.",
+                    "label": "Attestation Confirmation"
+                }
+            ],
+            "actions": [
+                {
+                    "type": "Action.Submit",
+                    "title": "Submit to HR",
+                    "style": "positive",
+                    "data": {
+                        "attestChoice": "submit"
+                    }
+                },
+                {
+                    "type": "Action.Submit",
+                    "title": "Go back",
+                    "associatedInputs": "none",
+                    "data": {
+                        "attestChoice": "back"
+                    }
+                }
+            ]
+        }
+      output:
+        binding:
+          actionSubmitId: Topic.actionSubmitId
+          attestCheck: Topic.attestCheck
+          attestChoice: Topic.attestChoice
+          hrbpChoice: Topic.HRBPChoice
+
+      outputType:
+        properties:
+          actionSubmitId: String
+          attestCheck: String
+          attestChoice: String
+          hrbpChoice: String
+
+    - kind: ConditionGroup
+      id: conditionGroup_snCheck
+      conditions:
+        - id: conditionItem_snBack
+          condition: =Topic.attestChoice = "back"
+          actions:
+            - kind: SendActivity
+              id: sendActivity_snBack
+              activity: No problem, nothing has been sent. Tell me what you'd like to change, or say *submit* when you're ready.
+
+            - kind: SetVariable
+              id: setVariable_snLastAskBack
+              variable: Global.NP_LastAsk
+              value: ="The manager chose to go back before submitting. Nothing was sent. I asked what they would like to change, or to say submit when ready."
+
+            - kind: EndDialog
+              id: endDialog_snBack
+
+        - id: conditionItem_snNotConfirmed
+          condition: =Topic.attestChoice <> "submit" || Topic.attestCheck <> "yes"
+          actions:
+            - kind: SetVariable
+              id: setVariable_snAttestUp
+              variable: Topic.AttestTries
+              value: =Topic.AttestTries + 1
+
+            - kind: ConditionGroup
+              id: conditionGroup_snGiveUp
+              conditions:
+                - id: conditionItem_snGiveUp
+                  condition: =Topic.AttestTries > 2
+                  actions:
+                    - kind: SendActivity
+                      id: sendActivity_snGiveUp
+                      activity: No problem, nothing has been sent. Tell me what you'd like to change, or say *submit* when you're ready.
+
+                    - kind: SetVariable
+                      id: setVariable_snLastAskGiveUp
+                      variable: Global.NP_LastAsk
+                      value: ="Nothing was sent. I asked the manager what they would like to change, or to say submit when ready."
+
+                    - kind: EndDialog
+                      id: endDialog_snGiveUp
+
+            - kind: SendActivity
+              id: sendActivity_snConfirmFirst
+              activity: Please check **I confirm the statements above** to submit, or choose _Go back_.
+
+            - kind: GotoAction
+              id: gotoAction_snRetryAttest
+              actionId: adaptiveCardPrompt_snCard
+
+        - id: conditionItem_snNoHRBP
+          condition: =!(Topic.HRBPChoice exactin ["Salisha Baksh", "Elena De Rossi"])
+          actions:
+            - kind: SendActivity
+              id: sendActivity_snNoHRBP
+              activity: Please select the **HR Business Partner** to send this to, or choose _Go back_.
+
+            - kind: GotoAction
+              id: gotoAction_snRetryHRBP
+              actionId: adaptiveCardPrompt_snCard
+
+    - kind: ConditionGroup
+      id: conditionGroup_snUnresolved
+      conditions:
+        - id: conditionItem_snHasUnresolved
+          condition: =!IsBlank(Global.NP_FinalItems)
+          actions:
+            - kind: SetVariable
+              id: setVariable_snUnresolvedNotes
+              variable: Global.NP_ManagerNotes
+              value: =Global.NP_ManagerNotes & "- Submitted without changing these final-check items:" & Char(10) & Global.NP_FinalItems & Char(10)
+
+    - kind: InvokeFlowAction
+      id: invokeFlowAction_snSave
+      latencyMessageSettings:
+        allowLatencyMessage: false
+
+      input:
+        binding:
+          text: =Global.NP_Intake.RequestedTitle
+          text_1: =System.User.Email
+          text_10: =Global.NP_FinalCheckJSON
+          text_11: =Global.NP_HardStops
+          text_12: =Global.NP_ManagerNotes
+          text_13: =Global.NP_TitleResponse
+          text_14: =Global.NP_ComparisonResponse
+          text_2: =Topic.HRBPChoice
+          text_3: =Topic.AttestationText
+          text_4: =JSON(Global.NP_Intake, JSONFormat.FlattenValueTables)
+          text_5: =Global.NP_PeopleLeadership
+          text_6: =JSON(Global.NP_Draft)
+          text_7: =JSON(Global.NP_KSAs)
+          text_8: =Global.NP_TitleReviewJSON
+          text_9: =Global.NP_ComparisonJSON
+
+      output:
+        binding:
+          requestid: Topic.RequestID
+
+      flowId: 68b6e789-93ee-f111-84e9-6045bd005343
+
+    - kind: ConditionGroup
+      id: conditionGroup_snResult
+      conditions:
+        - id: conditionItem_snNoID
+          condition: =IsBlank(Topic.RequestID)
+          actions:
+            - kind: SendActivity
+              id: sendActivity_snFailed
+              activity: I couldn't submit your request just now, and nothing was sent to HR. Your work is still saved. Say *submit* to try again.
+
+            - kind: SetVariable
+              id: setVariable_snLastAskFailed
+              variable: Global.NP_LastAsk
+              value: ="The submission failed and nothing was sent. I asked the manager to say submit to try again."
+
+            - kind: EndDialog
+              id: endDialog_snFailed
+
+    - kind: SetVariable
+      id: setVariable_snSaveID
+      variable: Global.NP_RequestID
+      value: =Topic.RequestID
+
+    - kind: SetVariable
+      id: setVariable_snStageSubmitted
+      variable: Global.NP_Stage
+      value: ="Submitted"
+
+    - kind: SendActivity
+      id: sendActivity_snDone
+      activity: "**Submitted!** Your new position request for **{Topic.TitleShown}** is with **{Topic.HRBPChoice}** for HR review (reference **#{Topic.RequestID}**). You'll get an email shortly with your copy of the job description."
