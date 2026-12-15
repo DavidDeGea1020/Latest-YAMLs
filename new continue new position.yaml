@@ -1,0 +1,180 @@
+kind: AdaptiveDialog
+modelDescription: |-
+  Handles every message from the manager while a new position request is in progress: answers to intake questions (including short replies like yes, no, not sure, or 2-4 years), approvals such as looks good, requested edits, corrections to earlier answers, new facts about the position, replies to title or comparison notes, and asking to submit. Not for general questions about job descriptions.
+beginDialog:
+  kind: OnRecognizedIntent
+  id: main
+  intent: {}
+  actions:
+    - kind: ConditionGroup
+      id: checkRequestInProgress
+      conditions:
+        - id: noRequestInProgress
+          condition: =IsBlank(Global.NP_Stage) || Global.NP_Stage = "Submitted"
+          actions:
+            - kind: EndDialog
+              id: endNoRequest
+
+    - kind: ConditionGroup
+      id: sameMessageGuard
+      conditions:
+        - id: questionAlreadyHandled
+          condition: =Not(IsBlank(System.LastMessage.Id)) && Global.NP_LastHandledActivityId = System.LastMessage.Id && Global.NP_LastWasQuestion
+          actions:
+            - kind: EndDialog
+              id: endDuplicateQuestionCall
+
+        - id: messageAlreadyHandled
+          condition: =Not(IsBlank(System.LastMessage.Id)) && Global.NP_LastHandledActivityId = System.LastMessage.Id
+          actions:
+            - kind: CancelAllDialogs
+              id: endDuplicateCall
+
+    - kind: SetVariable
+      id: markMessageHandled
+      variable: Global.NP_LastHandledActivityId
+      value: =System.LastMessage.Id
+
+    - kind: SetVariable
+      id: resetLastWasQuestion
+      variable: Global.NP_LastWasQuestion
+      value: =false
+
+    - kind: InvokeAIBuilderModelAction
+      id: interpretManagerReply
+      input:
+        binding:
+          Stage: =Global.NP_Stage
+          CurrentItem: =Global.NP_CurrentItem
+          PreviousQuestion: =Global.NP_LastAsk
+          LastAnswer: =System.Activity.Text
+          IntakeJSON: =JSON(Global.NP_Intake)
+          FollowUpsUsed: =Global.NP_FollowUpsUsed
+      output:
+        binding:
+          predictionOutput: Global.NP_Interp
+      aIModelId: cb223c3a-b0cd-42d7-90c2-3c9c6a4ed628
+
+    - kind: SetVariable
+      id: mergeIntake
+      variable: Global.NP_Intake
+      value: |-
+        ={
+        RequestedTitle: Coalesce(Global.NP_Interp.structuredOutput.updates.RequestedTitle, Global.NP_Intake.RequestedTitle),
+        Sales: Coalesce(Global.NP_Interp.structuredOutput.updates.Sales, Global.NP_Intake.Sales),
+        RelationshipManager: Coalesce(Global.NP_Interp.structuredOutput.updates.RelationshipManager, Global.NP_Intake.RelationshipManager),
+        NMLS: Coalesce(Global.NP_Interp.structuredOutput.updates.NMLS, Global.NP_Intake.NMLS),
+        BusinessReason: Coalesce(Global.NP_Interp.structuredOutput.updates.BusinessReason, Global.NP_Intake.BusinessReason),
+        PrimaryPurpose: Coalesce(Global.NP_Interp.structuredOutput.updates.PrimaryPurpose, Global.NP_Intake.PrimaryPurpose),
+        DailyWork: Coalesce(Global.NP_Interp.structuredOutput.updates.DailyWork, Global.NP_Intake.DailyWork),
+        RequestType: Coalesce(Global.NP_Interp.structuredOutput.updates.RequestType, Global.NP_Intake.RequestType),
+        ReportsTo: If(Global.NP_Interp.structuredOutput.updates.ReportsTo = "KEEP AS GIVEN", Global.NP_Intake.ReportsTo, Coalesce(Global.NP_Interp.structuredOutput.updates.ReportsTo, Global.NP_Intake.ReportsTo)),
+        HasDirectReports: Coalesce(Global.NP_Interp.structuredOutput.updates.HasDirectReports, Global.NP_Intake.HasDirectReports),
+        DirectReportCount: Coalesce(Global.NP_Interp.structuredOutput.updates.DirectReportCount, Global.NP_Intake.DirectReportCount),
+        Department: Coalesce(Global.NP_Interp.structuredOutput.updates.Department, Global.NP_Intake.Department),
+        OwnedScope: Coalesce(Global.NP_Interp.structuredOutput.updates.OwnedScope, Global.NP_Intake.OwnedScope),
+        Decisions: Coalesce(Global.NP_Interp.structuredOutput.updates.Decisions, Global.NP_Intake.Decisions),
+        Education: Coalesce(Global.NP_Interp.structuredOutput.updates.Education, Global.NP_Intake.Education),
+        EducationRequirement: Coalesce(Global.NP_Interp.structuredOutput.updates.EducationRequirement, Global.NP_Intake.EducationRequirement),
+        Experience: Coalesce(Global.NP_Interp.structuredOutput.updates.Experience, Global.NP_Intake.Experience),
+        ExperienceRequirement: Coalesce(Global.NP_Interp.structuredOutput.updates.ExperienceRequirement, Global.NP_Intake.ExperienceRequirement),
+        LicenseStatus: Coalesce(Global.NP_Interp.structuredOutput.updates.LicenseStatus, Global.NP_Intake.LicenseStatus),
+        LicenseDetails: Coalesce(Global.NP_Interp.structuredOutput.updates.LicenseDetails, Global.NP_Intake.LicenseDetails),
+        ClassificationNotes: Coalesce(Global.NP_Interp.structuredOutput.updates.ClassificationNotes, Global.NP_Intake.ClassificationNotes)
+        }
+
+    - kind: SetVariable
+      id: setPeopleLeadership
+      variable: Global.NP_PeopleLeadership
+      value: |-
+        =Switch(
+            Global.NP_Intake.HasDirectReports,
+            "No", "Individual Contributor",
+            "Yes", If(
+                IsBlank(Global.NP_Intake.DirectReportCount), "Pending - number of direct reports not captured",
+                IfError(Value(Global.NP_Intake.DirectReportCount), 0) >= 2, "This Position Manages People",
+                "HR review - fewer than 2 direct reports"
+            ),
+            "Not yet captured"
+        )
+
+    - kind: ConditionGroup
+      id: checkNoteForHR
+      conditions:
+        - id: hasNoteForHR
+          condition: =Not(IsBlank(Global.NP_Interp.structuredOutput.note_for_hr))
+          actions:
+            - kind: SetVariable
+              id: appendManagerNote
+              variable: Global.NP_ManagerNotes
+              value: =Global.NP_ManagerNotes & "- " & Global.NP_Interp.structuredOutput.note_for_hr & Char(10)
+
+    - kind: ConditionGroup
+      id: checkHardStops
+      conditions:
+        - id: hasHardStops
+          condition: =CountRows(Global.NP_Interp.structuredOutput.hard_stops) > 0
+          actions:
+            - kind: SetVariable
+              id: appendHardStops
+              variable: Global.NP_HardStops
+              value: =Global.NP_HardStops & Concat(Global.NP_Interp.structuredOutput.hard_stops, text & Char(10))
+
+            - kind: SendActivity
+              id: sendHardStopNote
+              activity: |-
+                That one sits with HR rather than the job description. Pay, salary type and overtime status, worker classification, employment status, and required compliance duties are set outside the JD, so I've kept it out of this request. If you have questions about it, Evelyn Martinez can help.
+
+    - kind: ConditionGroup
+      id: checkControlActions
+      conditions:
+        - id: managerWantsToCancel
+          condition: =Global.NP_Interp.structuredOutput.action = "cancel"
+          actions:
+            - kind: BeginDialog
+              id: goToCancel
+              dialog: cr87b_JarvisV2versioncontrol.topic.CancelNewPosition
+
+            - kind: CancelAllDialogs
+              id: endAfterCancel
+
+        - id: managerWantsToPause
+          condition: =Global.NP_Interp.structuredOutput.action = "pause" && Global.NP_CurrentItem <> "Opening"
+          actions:
+            - kind: SendActivity
+              id: sendPauseNote
+              activity: No rush. Everything you've entered stays here for the rest of this conversation. When you're ready, just answer the last question or tell me what you'd like to change.
+
+            - kind: CancelAllDialogs
+              id: endAfterPause
+
+        - id: isQuestionOnly
+          condition: =Global.NP_Interp.structuredOutput.action = "question" && IsBlank(Global.NP_Interp.structuredOutput.changed_fields) && Global.NP_CurrentItem <> "Opening"
+          actions:
+            - kind: SetVariable
+              id: markLastWasQuestion
+              variable: Global.NP_LastWasQuestion
+              value: =true
+
+            - kind: EndDialog
+              id: endForSideQuestion
+
+    - kind: ConditionGroup
+      id: routeByStage
+      conditions:
+        - id: stageIsIntake
+          condition: =Global.NP_Stage = "Intake"
+          actions:
+            - kind: BeginDialog
+              id: goToIntakeTurn
+              dialog: cr87b_JarvisV2versioncontrol.topic.NPIntakeTurn
+
+        - id: stageIsReview
+          condition: =Global.NP_Stage in ["DraftReview", "KSAReview", "TitleReview", "ComparisonReview", "FinalReview"]
+          actions:
+            - kind: BeginDialog
+              id: goToReviewTurn
+              dialog: cr87b_JarvisV2versioncontrol.topic.NPReviewTurn
+
+    - kind: CancelAllDialogs
+      id: endTurnAfterReply
