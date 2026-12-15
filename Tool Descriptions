@@ -1,0 +1,38 @@
+Interpret Manager Reply:
+Internal. Used only by the new-position topics. Reads the manager's latest reply in context and returns structured data: intake answers in standard formats, corrections to earlier answers, approve/revise/submit actions, revision requests, hard stops, and notes for HR. Never call directly.
+
+Intake Reply:
+Internal. Used only by the new-position topics. Writes the agent's message during new-position intake: a short reaction to the manager's answer, then the next intake question or a one-time follow-up, in the agent's voice. Never call directly.
+
+Readiness Review:
+Internal. Used only by the new-position topics. Checks whether the new-position intake has enough detail to draft (Purpose, duties, people leadership, scope and decisions) and returns at most one follow-up question plus notes for HR. Never call directly.
+
+Draft New Position:
+Internal. Used only by the new-position topics. Drafts or revises the Purpose, Principal Duties and Responsibilities, Education, Work Experience, and Certifications for a new position from the manager's intake, applying City National job description rules. Never call directly.
+
+Build KSAs:
+Internal. Used only by the new-position topics. Builds or revises the Knowledge, Skills, and Abilities for a new position, each tied to the duties it supports. Never call directly.
+
+Title Level Review:
+Internal. Used only by the new-position topics. Checks whether the requested title, family, and level are consistent with the new position's work and people leadership, and returns any concerns for the manager and flags for HR. Never suggests or decides a title. Never call directly.
+
+Find Similar Jobs:
+Internal. Used only by the new-position topics. Picks up to four existing jobs from the job title catalog whose work may overlap with the new position, for comparison. Its output is never shown to the manager. Never call directly.
+
+Compare With Similar Jobs:
+Internal. Used only by the new-position topics. Compares the new position's draft and KSAs with similar existing jobs and returns any overlap, a message for the manager, and flags for HR. Refers to jobs by title only. Never call directly.
+
+Final Check:
+Internal. Used only by the new-position topics. Runs the final consistency check on the complete new-position job description before submission and returns items the manager may want to fix, the business reason summary, the HR summary, and HR flags. Never call directly.
+
+Look Up Supervisor:
+Internal. Used only by the new-position topics. Looks up the supervisor the manager named in the employee directory and returns matching names, titles, divisions, and departments.
+
+Get Job Title Catalog:
+Internal. Returns the catalog of active job titles. Contains job codes, which are internal: never show this output to users.
+
+Get JD Details for Codes:
+Internal. Returns the job description details (title, purpose, duties, requirements) for the given job codes. Never show or mention job codes to users.
+
+Save New Position Request:
+Internal. Used only by the new-position topics after the manager confirms submission. Saves the new position request, builds the job description document, and sends it to the selected HR business partner. Never call directly.
