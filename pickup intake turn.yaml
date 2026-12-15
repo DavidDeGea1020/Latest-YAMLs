@@ -1,0 +1,466 @@
+kind: AdaptiveDialog
+beginDialog:
+  kind: OnRedirect
+  id: main
+  actions:
+    - kind: SetVariable
+      id: initFollowAsk
+      variable: init:Topic.FollowAsk
+      value: =""
+
+    - kind: SetVariable
+      id: initFollowItem
+      variable: init:Topic.FollowItem
+      value: =""
+
+    - kind: SetVariable
+      id: initFollowExamples
+      variable: init:Topic.FollowExamples
+      value: =""
+
+    - kind: SetVariable
+      id: initFollowNote
+      variable: init:Topic.FollowNote
+      value: =""
+
+    - kind: SetVariable
+      id: initExtraSaved
+      variable: init:Topic.ExtraSaved
+      value: =""
+
+    - kind: ConditionGroup
+      id: supervisorHandling
+      conditions:
+        - id: supervisorKeepAsGiven
+          condition: =Global.NP_Interp.structuredOutput.updates.ReportsTo = "KEEP AS GIVEN"
+          actions:
+            - kind: SetVariable
+              id: keepAsGivenPendingOff
+              variable: Global.NP_SupervisorPending
+              value: =false
+
+        - id: supervisorPickedListedOption
+          condition: =Global.NP_CurrentItem = "SupervisorPick" && "ReportsTo" in Global.NP_Interp.structuredOutput.changed_fields && Global.NP_Intake.ReportsTo in Global.NP_SupervisorOptions
+          actions:
+            - kind: SetVariable
+              id: pickedOptionPendingOff
+              variable: Global.NP_SupervisorPending
+              value: =false
+
+        - id: supervisorNotSpecified
+          condition: ="ReportsTo" in Global.NP_Interp.structuredOutput.changed_fields && Global.NP_Intake.ReportsTo = "Not specified"
+          actions:
+            - kind: SetVariable
+              id: notSpecifiedPendingOff
+              variable: Global.NP_SupervisorPending
+              value: =false
+
+        - id: supervisorNeedsLookup
+          condition: ="ReportsTo" in Global.NP_Interp.structuredOutput.changed_fields
+          actions:
+            - kind: InvokeFlowAction
+              id: lookUpSupervisor
+              input:
+                binding:
+                  text: =Global.NP_Intake.ReportsTo
+              output:
+                binding:
+                  count: Topic.SupCount
+                  matches: Topic.SupMatches
+                  matchtype: Topic.SupMatchType
+                  tokens: Topic.SupTokens
+              flowId: eaf5ae71-7df2-f111-84eb-6045bd00574a
+
+            - kind: SetVariable
+              id: buildSupervisorOptions
+              variable: init:Topic.SupList
+              value: |-
+                =ForAll(Table(ParseJSON(Coalesce(Topic.SupMatches, "[]"))),
+                  {Option: Text(ThisRecord.Value.Name) & ", " & Text(ThisRecord.Value.SupervisorTitle) & " (" & Text(ThisRecord.Value.Division) & ": " & Text(ThisRecord.Value.Department) & ")"}
+                )
+
+            - kind: ConditionGroup
+              id: supervisorMatchResult
+              conditions:
+                - id: oneExactMatch
+                  condition: =Topic.SupMatchType = "exact" && CountRows(Topic.SupList) = 1
+                  actions:
+                    - kind: SetVariable
+                      id: saveMatchedSupervisor
+                      variable: Global.NP_Intake
+                      value: |-
+                        ={
+                        RequestedTitle: Global.NP_Intake.RequestedTitle,
+                        Sales: Global.NP_Intake.Sales,
+                        RelationshipManager: Global.NP_Intake.RelationshipManager,
+                        NMLS: Global.NP_Intake.NMLS,
+                        BusinessReason: Global.NP_Intake.BusinessReason,
+                        PrimaryPurpose: Global.NP_Intake.PrimaryPurpose,
+                        DailyWork: Global.NP_Intake.DailyWork,
+                        RequestType: Global.NP_Intake.RequestType,
+                        ReportsTo: First(Topic.SupList).Option,
+                        HasDirectReports: Global.NP_Intake.HasDirectReports,
+                        DirectReportCount: Global.NP_Intake.DirectReportCount,
+                        Department: Global.NP_Intake.Department,
+                        OwnedScope: Global.NP_Intake.OwnedScope,
+                        Decisions: Global.NP_Intake.Decisions,
+                        Education: Global.NP_Intake.Education,
+                        EducationRequirement: Global.NP_Intake.EducationRequirement,
+                        Experience: Global.NP_Intake.Experience,
+                        ExperienceRequirement: Global.NP_Intake.ExperienceRequirement,
+                        LicenseStatus: Global.NP_Intake.LicenseStatus,
+                        LicenseDetails: Global.NP_Intake.LicenseDetails,
+                        ClassificationNotes: Global.NP_Intake.ClassificationNotes
+                        }
+
+                    - kind: SetVariable
+                      id: exactMatchPendingOff
+                      variable: Global.NP_SupervisorPending
+                      value: =false
+
+                    - kind: SetVariable
+                      id: setExtraSavedSupervisor
+                      variable: Topic.ExtraSaved
+                      value: ="; reports to (found in directory) = " & First(Topic.SupList).Option
+
+                - id: someMatches
+                  condition: =CountRows(Topic.SupList) > 0
+                  actions:
+                    - kind: SetVariable
+                      id: pickPendingOn
+                      variable: Global.NP_SupervisorPending
+                      value: =true
+
+                    - kind: SetVariable
+                      id: saveSupervisorOptions
+                      variable: Global.NP_SupervisorOptions
+                      value: =Concat(Topic.SupList, Option, " | ")
+
+                    - kind: SetVariable
+                      id: setPickAsk
+                      variable: Topic.FollowAsk
+                      value: ="Which of these is the supervisor for this position?"
+
+                    - kind: SetVariable
+                      id: setPickItem
+                      variable: Topic.FollowItem
+                      value: ="SupervisorPick"
+
+                    - kind: SetVariable
+                      id: setPickExamples
+                      variable: Topic.FollowExamples
+                      value: =Global.NP_SupervisorOptions
+
+                    - kind: SetVariable
+                      id: setPickNote
+                      variable: Topic.FollowNote
+                      value: |-
+                        ="List every option in Examples exactly as written, and let the manager pick one, say none of these, or give a different name."
+
+              elseActions:
+                - kind: ConditionGroup
+                  id: noMatchHandling
+                  conditions:
+                    - id: secondMissAcceptAsGiven
+                      condition: =Global.NP_CurrentItem = "SupervisorCheck"
+                      actions:
+                        - kind: SetVariable
+                          id: secondMissPendingOff
+                          variable: Global.NP_SupervisorPending
+                          value: =false
+
+                  elseActions:
+                    - kind: SetVariable
+                      id: checkPendingOn
+                      variable: Global.NP_SupervisorPending
+                      value: =true
+
+                    - kind: SetVariable
+                      id: setCheckAsk
+                      variable: Topic.FollowAsk
+                      value: |-
+                        ="I couldn't find " & Global.NP_Intake.ReportsTo & " in the directory. Could you double-check the name, or should I keep it as written?"
+
+                    - kind: SetVariable
+                      id: setCheckItem
+                      variable: Topic.FollowItem
+                      value: ="SupervisorCheck"
+
+                    - kind: SetVariable
+                      id: setCheckNote
+                      variable: Topic.FollowNote
+                      value: ="Make keeping the name as written an easy answer."
+
+    - kind: SetVariable
+      id: setOpenItems
+      variable: init:Topic.OpenItems
+      value: |-
+        =Filter(Global.NP_Questions,
+          Switch(Key,
+            "RequestedTitle", IsBlank(Global.NP_Intake.RequestedTitle),
+            "Sales", IsBlank(Global.NP_Intake.Sales) && Not("Unsure about sales:" in Global.NP_Intake.ClassificationNotes),
+            "RelationshipManager", IsBlank(Global.NP_Intake.RelationshipManager) && Not("Unsure about relationship manager:" in Global.NP_Intake.ClassificationNotes),
+            "NMLS", IsBlank(Global.NP_Intake.NMLS),
+            "BusinessReason", IsBlank(Global.NP_Intake.BusinessReason),
+            "PrimaryPurpose", IsBlank(Global.NP_Intake.PrimaryPurpose),
+            "DailyWork", IsBlank(Global.NP_Intake.DailyWork),
+            "RequestType", IsBlank(Global.NP_Intake.RequestType),
+            "ReportsTo", IsBlank(Global.NP_Intake.ReportsTo) || Global.NP_SupervisorPending,
+            "DirectReports", IsBlank(Global.NP_Intake.HasDirectReports) && Not("Direct reports undecided:" in Global.NP_Intake.ClassificationNotes),
+            "Department", IsBlank(Global.NP_Intake.Department),
+            "OwnedScope", IsBlank(Global.NP_Intake.OwnedScope),
+            "Decisions", IsBlank(Global.NP_Intake.Decisions),
+            "Education", IsBlank(Global.NP_Intake.Education),
+            "Experience", IsBlank(Global.NP_Intake.Experience),
+            "Certifications", IsBlank(Global.NP_Intake.LicenseStatus),
+            false
+          )
+        )
+
+    - kind: SetVariable
+      id: setNextQuestion
+      variable: init:Topic.Next
+      value: =First(Topic.OpenItems)
+
+    - kind: ConditionGroup
+      id: conflictFollowUp
+      conditions:
+        - id: hasConflictQuestion
+          condition: |-
+            =IsBlank(Topic.FollowAsk) && Not(IsBlank(Global.NP_Interp.structuredOutput.conflict_question)) && Not(("Conflict-" & Global.NP_Interp.structuredOutput.conflict_item & ";") in Global.NP_FollowUpsUsed)
+          actions:
+            - kind: SetVariable
+              id: setConflictAsk
+              variable: Topic.FollowAsk
+              value: =Global.NP_Interp.structuredOutput.conflict_question
+
+            - kind: SetVariable
+              id: setConflictItem
+              variable: Topic.FollowItem
+              value: ="FollowUp"
+
+            - kind: SetVariable
+              id: setConflictNote
+              variable: Topic.FollowNote
+              value: ="Ask it neutrally and make keeping things as they are an easy answer."
+
+            - kind: SetVariable
+              id: markConflictUsed
+              variable: Global.NP_FollowUpsUsed
+              value: =Global.NP_FollowUpsUsed & "Conflict-" & Global.NP_Interp.structuredOutput.conflict_item & ";"
+
+    - kind: ConditionGroup
+      id: readinessCheckpointA
+      conditions:
+        - id: runReadinessA
+          condition: |-
+            =IsBlank(Topic.FollowAsk) && Not(IsBlank(Global.NP_Intake.DailyWork)) && Not("RunA;" in Global.NP_ReadinessRuns)
+          actions:
+            - kind: InvokeAIBuilderModelAction
+              id: readinessReviewA
+              input:
+                binding:
+                  IntakeJSON: |-
+                    =JSON({captured: Global.NP_Intake, still_to_be_asked: Concat(Topic.OpenItems, Item, "; ")})
+              output:
+                binding:
+                  predictionOutput: Topic.ReadyA
+              aIModelId: fcfce519-5806-4c2a-a6a1-96de3eeecd0e
+
+            - kind: SetVariable
+              id: markReadinessARun
+              variable: Global.NP_ReadinessRuns
+              value: =Global.NP_ReadinessRuns & "RunA;"
+
+            - kind: SetVariable
+              id: saveReadinessA
+              variable: Global.NP_ReadinessJSON
+              value: =JSON(Topic.ReadyA.structuredOutput)
+
+            - kind: ConditionGroup
+              id: readinessAHasQuestion
+              conditions:
+                - id: readinessANeedsMore
+                  condition: |-
+                    =Not(Topic.ReadyA.structuredOutput.ready_to_draft) && CountRows(Topic.ReadyA.structuredOutput.questions) > 0
+                  actions:
+                    - kind: SetVariable
+                      id: setReadinessAAsk
+                      variable: Topic.FollowAsk
+                      value: =First(Topic.ReadyA.structuredOutput.questions).ask
+
+                    - kind: SetVariable
+                      id: setReadinessAItem
+                      variable: Topic.FollowItem
+                      value: ="FollowUp"
+
+                    - kind: SetVariable
+                      id: setReadinessANote
+                      variable: Topic.FollowNote
+                      value: ="Keep it quick, and make clear a few more regular tasks or a short clarification is all that's needed."
+
+                    - kind: SetVariable
+                      id: markReadinessAUsed
+                      variable: Global.NP_FollowUpsUsed
+                      value: =Global.NP_FollowUpsUsed & "ReadinessA-" & First(Topic.ReadyA.structuredOutput.questions).section & ";"
+
+    - kind: ConditionGroup
+      id: readinessCheckpointB
+      conditions:
+        - id: runReadinessB
+          condition: |-
+            =IsBlank(Topic.FollowAsk) && IsBlank(Topic.Next) && Not("RunB;" in Global.NP_ReadinessRuns)
+          actions:
+            - kind: InvokeAIBuilderModelAction
+              id: readinessReviewB
+              input:
+                binding:
+                  IntakeJSON: |-
+                    =JSON({captured: Global.NP_Intake, still_to_be_asked: ""})
+              output:
+                binding:
+                  predictionOutput: Topic.ReadyB
+              aIModelId: fcfce519-5806-4c2a-a6a1-96de3eeecd0e
+
+            - kind: SetVariable
+              id: markReadinessBRun
+              variable: Global.NP_ReadinessRuns
+              value: =Global.NP_ReadinessRuns & "RunB;"
+
+            - kind: SetVariable
+              id: saveReadinessB
+              variable: Global.NP_ReadinessJSON
+              value: =JSON(Topic.ReadyB.structuredOutput)
+
+            - kind: ConditionGroup
+              id: readinessBHasQuestion
+              conditions:
+                - id: readinessBNeedsMore
+                  condition: |-
+                    =Not(Topic.ReadyB.structuredOutput.ready_to_draft) && CountRows(Topic.ReadyB.structuredOutput.questions) > 0 && Not(("ReadinessA-" & First(Topic.ReadyB.structuredOutput.questions).section & ";") in Global.NP_FollowUpsUsed)
+                  actions:
+                    - kind: SetVariable
+                      id: setReadinessBAsk
+                      variable: Topic.FollowAsk
+                      value: =First(Topic.ReadyB.structuredOutput.questions).ask
+
+                    - kind: SetVariable
+                      id: setReadinessBItem
+                      variable: Topic.FollowItem
+                      value: ="FollowUp"
+
+                    - kind: SetVariable
+                      id: setReadinessBNote
+                      variable: Topic.FollowNote
+                      value: ="This is the last check before the first draft. Keep it quick and optional."
+
+                    - kind: SetVariable
+                      id: markReadinessBUsed
+                      variable: Global.NP_FollowUpsUsed
+                      value: =Global.NP_FollowUpsUsed & "ReadinessB;"
+
+    - kind: ConditionGroup
+      id: sendTurnReply
+      conditions:
+        - id: askFollowUp
+          condition: =Not(IsBlank(Topic.FollowAsk))
+          actions:
+            - kind: InvokeAIBuilderModelAction
+              id: writeFollowUpReply
+              input:
+                binding:
+                  Mode: ="ask"
+                  PreviousQuestion: =Global.NP_LastAsk
+                  LastAnswer: =System.Activity.Text
+                  SavedFields: =Global.NP_Interp.structuredOutput.saved_summary & Topic.ExtraSaved
+                  IntakeJSON: =JSON(Global.NP_Intake)
+                  NextQuestionJSON: |-
+                    =JSON({Item: "follow-up", Ask: Topic.FollowAsk, Examples: Topic.FollowExamples, Explain: "", Note: Topic.FollowNote})
+                  NewFlags: =Concat(Global.NP_Interp.structuredOutput.observations, text, " ")
+              output:
+                binding:
+                  predictionOutput: Topic.FollowReply
+              aIModelId: cb677d18-21de-4cfe-adad-1f9dbbb6195d
+
+            - kind: SendActivity
+              id: sendFollowUpReply
+              activity: "{Coalesce(Topic.FollowReply.text, Topic.FollowAsk)}"
+
+            - kind: SetVariable
+              id: setCurrentItemFollowUp
+              variable: Global.NP_CurrentItem
+              value: =Topic.FollowItem
+
+            - kind: SetVariable
+              id: setLastAskFollowUp
+              variable: Global.NP_LastAsk
+              value: |-
+                =Coalesce(Topic.FollowReply.text, Topic.FollowAsk) & If(Topic.FollowItem = "SupervisorPick", " Options: " & Global.NP_SupervisorOptions, "")
+
+        - id: askNextQuestion
+          condition: =Not(IsBlank(Topic.Next))
+          actions:
+            - kind: InvokeAIBuilderModelAction
+              id: writeIntakeReply
+              input:
+                binding:
+                  Mode: ="ask"
+                  PreviousQuestion: =Global.NP_LastAsk
+                  LastAnswer: =System.Activity.Text
+                  SavedFields: =Global.NP_Interp.structuredOutput.saved_summary & Topic.ExtraSaved
+                  IntakeJSON: =JSON(Global.NP_Intake)
+                  NextQuestionJSON: =JSON(Topic.Next)
+                  NewFlags: =Concat(Global.NP_Interp.structuredOutput.observations, text, " ")
+              output:
+                binding:
+                  predictionOutput: Topic.IntakeReply
+              aIModelId: cb677d18-21de-4cfe-adad-1f9dbbb6195d
+
+            - kind: SendActivity
+              id: sendIntakeReply
+              activity: "{Coalesce(Topic.IntakeReply.text, Topic.Next.Ask)}"
+
+            - kind: SetVariable
+              id: setCurrentItem
+              variable: Global.NP_CurrentItem
+              value: =Topic.Next.Key
+
+            - kind: SetVariable
+              id: setLastAsk
+              variable: Global.NP_LastAsk
+              value: =Coalesce(Topic.IntakeReply.text, Topic.Next.Ask)
+
+      elseActions:
+        - kind: InvokeAIBuilderModelAction
+          id: writeDraftLeadIn
+          input:
+            binding:
+              Mode: ="draft_next"
+              PreviousQuestion: =Global.NP_LastAsk
+              LastAnswer: =System.Activity.Text
+              SavedFields: =Global.NP_Interp.structuredOutput.saved_summary & Topic.ExtraSaved
+              IntakeJSON: =JSON(Global.NP_Intake)
+              NextQuestionJSON: ="{}"
+              NewFlags: =Concat(Global.NP_Interp.structuredOutput.observations, text, " ")
+          output:
+            binding:
+              predictionOutput: Topic.DoneReply
+          aIModelId: cb677d18-21de-4cfe-adad-1f9dbbb6195d
+
+        - kind: SendActivity
+          id: sendDraftLeadIn
+          activity: |-
+            {Coalesce(Topic.DoneReply.text, "That's everything I need. Here's a first draft.")}
+
+        - kind: SetVariable
+          id: clearRevForFirstDraft
+          variable: Global.NP_RevRequest
+          value: =""
+
+        - kind: BeginDialog
+          id: buildFirstDraft
+          dialog: cr87b_JarvisV2versioncontrol.topic.NPBuildDraft
+
+        - kind: BeginDialog
+          id: showFirstDraft
+          dialog: cr87b_JarvisV2versioncontrol.topic.NPShowDraft
