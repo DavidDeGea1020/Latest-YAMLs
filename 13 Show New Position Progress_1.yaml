@@ -1,0 +1,98 @@
+kind: AdaptiveDialog
+modelDescription: |-
+  Shows the manager's progress on the new position request in progress: the answers given so far, or the current draft job description. Use when the manager asks to see what they have answered, review their answers, see the draft or the job description so far, or asks where they are in the process.
+beginDialog:
+  kind: OnRecognizedIntent
+  id: main
+  intent: {}
+  actions:
+    - kind: ConditionGroup
+      id: checkProgressState
+      conditions:
+        - id: nothingInProgress
+          condition: =IsBlank(Global.NP_Stage)
+          actions:
+            - kind: SendActivity
+              id: sendNothingInProgress
+              activity: There's no new position request in progress right now. If you'd like to start one, just tell me the title you have in mind.
+
+        - id: alreadySubmitted
+          condition: =Global.NP_Stage = "Submitted"
+          actions:
+            - kind: SendActivity
+              id: sendAlreadySubmitted
+              activity: Your last new position request for **{Global.NP_Intake.RequestedTitle}** (request number **#{Global.NP_RequestID}**) has already been submitted. If you'd like to start another one, just tell me the title.
+
+        - id: draftExists
+          condition: =Global.NP_HasDraft
+          actions:
+            - kind: SetVariable
+              id: buildProgressDraft
+              variable: init:Topic.ProgressDraft
+              value: |-
+                ="Here's where things stand for **" & Global.NP_Intake.RequestedTitle & "**." & Char(10) & Char(10) &
+                "**Purpose**" & Char(10) & Global.NP_Draft.purpose &
+                Char(10) & Char(10) & "---" & Char(10) & Char(10) &
+                "**Principal Duties and Responsibilities**" & Char(10) &
+                Concat(Sequence(CountRows(Global.NP_Draft.principal_duties)), Text(Value) & ". " & Index(Global.NP_Draft.principal_duties, Value).text, Char(10)) &
+                Char(10) & Char(10) & "---" & Char(10) & Char(10) &
+                "**Education**" & Char(10) & Coalesce(Substitute(Global.NP_Draft.education, Char(10), Char(10) & Char(10)), "Not specified") &
+                Char(10) & Char(10) & "---" & Char(10) & Char(10) &
+                "**Work Experience**" & Char(10) & Coalesce(Concat(Global.NP_Draft.work_experience, text, Char(10) & Char(10)), "Not specified") &
+                If(Global.NP_HasKSAs,
+                  Char(10) & Char(10) & "---" & Char(10) & Char(10) &
+                  "**Knowledge, Skills, and Abilities**" & Char(10) &
+                  Concat(Global.NP_KSAs.knowledge, "- " & text, Char(10)) & Char(10) &
+                  Concat(Global.NP_KSAs.skills, "- " & text, Char(10)) & Char(10) &
+                  Concat(Global.NP_KSAs.abilities, "- " & text, Char(10)),
+                  "") &
+                Char(10) & Char(10) & "---" & Char(10) & Char(10) &
+                "**Certifications and Licenses**" & Char(10) & Coalesce(Global.NP_Draft.certifications, "None") &
+                Char(10) & Char(10) &
+                "Tell me anything you'd like to change, or reply to my last message to keep going."
+
+            - kind: SendActivity
+              id: sendProgressDraft
+              activity: "{Topic.ProgressDraft}"
+
+      elseActions:
+        - kind: SetVariable
+          id: buildProgressAnswers
+          variable: init:Topic.ProgressAnswers
+          value: |-
+            ="Here's what you've told me so far:" & Char(10) & Char(10) &
+            Concat(Global.NP_Questions,
+              "- **" & Item & ":** " &
+              Coalesce(
+                Switch(Key,
+                  "RequestedTitle", Global.NP_Intake.RequestedTitle,
+                  "Sales", Coalesce(Global.NP_Intake.Sales, If("Unsure about sales:" in Global.NP_Intake.ClassificationNotes, "Not sure", "")),
+                  "RelationshipManager", Coalesce(Global.NP_Intake.RelationshipManager, If("Unsure about relationship manager:" in Global.NP_Intake.ClassificationNotes, "Not sure", "")),
+                  "NMLS", Global.NP_Intake.NMLS,
+                  "BusinessReason", Global.NP_Intake.BusinessReason,
+                  "PrimaryPurpose", Global.NP_Intake.PrimaryPurpose,
+                  "DailyWork", Global.NP_Intake.DailyWork,
+                  "RequestType", Global.NP_Intake.RequestType,
+                  "ReportsTo", Global.NP_Intake.ReportsTo,
+                  "DirectReports", If(Global.NP_Intake.HasDirectReports = "Yes", "Yes" & If(IsBlank(Global.NP_Intake.DirectReportCount), "", " (" & Global.NP_Intake.DirectReportCount & ")"), If(Global.NP_Intake.HasDirectReports = "No", "None", If("Direct reports undecided:" in Global.NP_Intake.ClassificationNotes, "Not sure", ""))),
+                  "Department", Global.NP_Intake.Department,
+                  "OwnedScope", Global.NP_Intake.OwnedScope,
+                  "Decisions", Global.NP_Intake.Decisions,
+                  "Education", Trim(Global.NP_Intake.Education & " " & Global.NP_Intake.EducationRequirement),
+                  "Experience", Trim(Global.NP_Intake.Experience & " " & Global.NP_Intake.ExperienceRequirement),
+                  "Certifications", Trim(Global.NP_Intake.LicenseStatus & " " & Global.NP_Intake.LicenseDetails),
+                  ""
+                ),
+                "_not answered yet_"
+              ),
+              Char(10)
+            ) &
+            Char(10) & Char(10) &
+            "You can change any of these by just telling me, or answer my last question to keep going."
+
+        - kind: SendActivity
+          id: sendProgressAnswers
+          activity: "{Topic.ProgressAnswers}"
+
+    - kind: CancelAllDialogs
+      id: endTurnAfterReply

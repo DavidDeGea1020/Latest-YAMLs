@@ -1,16 +1,31 @@
 kind: AdaptiveDialog
 modelDescription: |-
-  Starts a request to create a brand-new position and job description from scratch. Use when a manager wants to create, add, write, or propose a new role, new position, or new job description that does not exist yet. Not for viewing or updating an existing job description.
+  Starts a request to create a brand-new position and job description from scratch. Use when a manager wants to create, add, write, or propose a new role, new position, or new job description that does not exist yet. Call it at most once per manager message; once it has started, the next replies go to Continue New Position. Not for viewing or updating an existing job description.
 beginDialog:
   kind: OnRecognizedIntent
   id: main
   intent: {}
   actions:
     - kind: ConditionGroup
+      id: sameMessageGuard
+      conditions:
+        - id: alreadyStartedThisMessage
+          condition: =Not(IsBlank(Global.NP_Stage)) && Global.NP_Stage <> "Submitted" && Global.NP_StartedActivityId = System.Activity.Id
+          actions:
+            - kind: CancelAllDialogs
+              id: endDuplicateCall
+
+    - kind: SetVariable
+      id: setHasProgress
+      variable: init:Topic.HasProgress
+      value: |-
+        =Not(IsBlank(Global.NP_Stage)) && Global.NP_Stage <> "Submitted" && (Global.NP_HasDraft || Not(IsBlank(Global.NP_Intake.Sales & Global.NP_Intake.RelationshipManager & Global.NP_Intake.NMLS & Global.NP_Intake.BusinessReason & Global.NP_Intake.PrimaryPurpose & Global.NP_Intake.DailyWork & Global.NP_Intake.RequestType & Global.NP_Intake.ReportsTo & Global.NP_Intake.HasDirectReports & Global.NP_Intake.DirectReportCount & Global.NP_Intake.Department & Global.NP_Intake.OwnedScope & Global.NP_Intake.Decisions & Global.NP_Intake.Education & Global.NP_Intake.Experience & Global.NP_Intake.LicenseStatus & Global.NP_Intake.ClassificationNotes)))
+
+    - kind: ConditionGroup
       id: checkExistingRequest
       conditions:
         - id: requestAlreadyInProgress
-          condition: =Not(IsBlank(Global.NP_Stage)) && Global.NP_Stage <> "Submitted"
+          condition: =Topic.HasProgress
           actions:
             - kind: Question
               id: askResumeExisting
@@ -28,6 +43,11 @@ beginDialog:
                 - id: resumeChosen
                   condition: =IsBlank(Topic.ResumeExisting) || Topic.ResumeExisting = true
                   actions:
+                    - kind: SetVariable
+                      id: markResumeMessageHandled
+                      variable: Global.NP_LastHandledActivityId
+                      value: =System.Activity.Id
+
                     - kind: ConditionGroup
                       id: resumeByStage
                       conditions:
@@ -60,7 +80,7 @@ beginDialog:
 
                             {Global.NP_LastAsk}
 
-                    - kind: EndDialog
+                    - kind: CancelAllDialogs
                       id: endAfterResume
 
     - kind: SetVariable
@@ -230,6 +250,16 @@ beginDialog:
     - kind: SetVariable
       id: setNPRequestID
       variable: init:Global.NP_RequestID
+      value: =""
+
+    - kind: SetVariable
+      id: setNPStartedActivityId
+      variable: init:Global.NP_StartedActivityId
+      value: =System.Activity.Id
+
+    - kind: SetVariable
+      id: setNPLastHandledActivityId
+      variable: init:Global.NP_LastHandledActivityId
       value: =""
 
     - kind: BeginDialog

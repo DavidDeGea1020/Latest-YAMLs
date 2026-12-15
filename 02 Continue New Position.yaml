@@ -15,6 +15,20 @@ beginDialog:
             - kind: EndDialog
               id: endNoRequest
 
+    - kind: ConditionGroup
+      id: sameMessageGuard
+      conditions:
+        - id: messageAlreadyHandled
+          condition: =Global.NP_LastHandledActivityId = System.Activity.Id
+          actions:
+            - kind: CancelAllDialogs
+              id: endDuplicateCall
+
+    - kind: SetVariable
+      id: markMessageHandled
+      variable: Global.NP_LastHandledActivityId
+      value: =System.Activity.Id
+
     - kind: InvokeAIBuilderModelAction
       id: interpretManagerReply
       input:
@@ -62,11 +76,15 @@ beginDialog:
       id: setPeopleLeadership
       variable: Global.NP_PeopleLeadership
       value: |-
-        =If(
-          Global.NP_Intake.HasDirectReports = "Yes", "This Position Manages People",
-          Global.NP_Intake.HasDirectReports = "No", "Individual Contributor",
-          "Direct reports undecided:" in Global.NP_Intake.ClassificationNotes, "HR review: direct reports undecided",
-          ""
+        =Switch(
+            Global.NP_Intake.HasDirectReports,
+            "No", "Individual Contributor",
+            "Yes", If(
+                IsBlank(Global.NP_Intake.DirectReportCount), "Pending - number of direct reports not captured",
+                IfError(Value(Global.NP_Intake.DirectReportCount), 0) >= 2, "This Position Manages People",
+                "HR review - fewer than 2 direct reports"
+            ),
+            "Not yet captured"
         )
 
     - kind: ConditionGroup
@@ -106,7 +124,7 @@ beginDialog:
               id: goToCancel
               dialog: cr87b_JarvisV2versioncontrol.topic.CancelNewPosition
 
-            - kind: EndDialog
+            - kind: CancelAllDialogs
               id: endAfterCancel
 
         - id: managerWantsToPause
@@ -116,7 +134,7 @@ beginDialog:
               id: sendPauseNote
               activity: No rush. Everything you've entered stays here for the rest of this conversation. When you're ready, just answer the last question or tell me what you'd like to change.
 
-            - kind: EndDialog
+            - kind: CancelAllDialogs
               id: endAfterPause
 
         - id: isQuestionOnly
@@ -141,3 +159,6 @@ beginDialog:
             - kind: BeginDialog
               id: goToReviewTurn
               dialog: cr87b_JarvisV2versioncontrol.topic.NPReviewTurn
+
+    - kind: CancelAllDialogs
+      id: endTurnAfterReply
