@@ -1,0 +1,177 @@
+kind: AdaptiveDialog
+beginDialog:
+  kind: OnRedirect
+  id: main
+  actions:
+    - kind: AdaptiveCardPrompt
+      id: submitCard
+      interruptionPolicy:
+        allowInterruption: true
+      card: |-
+        {
+            "type": "AdaptiveCard",
+            "$schema": "https://adaptivecards.io/schemas/adaptive-card.json",
+            "version": "1.5",
+            "body": [
+                {
+                    "type": "TextBlock",
+                    "text": "Before you submit",
+                    "weight": "Bolder",
+                    "size": "Medium",
+                    "wrap": true
+                },
+                {
+                    "type": "Input.ChoiceSet",
+                    "id": "hrbpChoice",
+                    "label": "Send to HR Business Partner",
+                    "style": "expanded",
+                    "isRequired": true,
+                    "errorMessage": "Please select an HR Business Partner.",
+                    "choices": [
+                        {
+                            "title": "Salisha Baksh",
+                            "value": "Salisha Baksh"
+                        },
+                        {
+                            "title": "Elena De Rossi",
+                            "value": "Elena De Rossi"
+                        }
+                    ]
+                },
+                {
+                    "type": "TextBlock",
+                    "text": "By submitting, I confirm that:",
+                    "wrap": true,
+                    "spacing": "Medium"
+                },
+                {
+                    "type": "TextBlock",
+                    "text": "- This job description reflects the ongoing duties and requirements of the new position.\n- It describes the job, not a specific candidate or employee.\n- The information and business reason I provided are accurate and complete to the best of my knowledge.",
+                    "wrap": true,
+                    "spacing": "Small"
+                },
+                {
+                    "type": "TextBlock",
+                    "text": "- I understand this position is not final or official until it has been reviewed and approved by HR.",
+                    "weight": "Bolder",
+                    "wrap": true,
+                    "spacing": "None"
+                },
+                {
+                    "type": "TextBlock",
+                    "text": "- I understand I will receive updates throughout the HR review process, including any questions, requested changes, notes, or approval decisions.",
+                    "wrap": true,
+                    "spacing": "None"
+                },
+                {
+                    "type": "Input.Toggle",
+                    "id": "attestCheck",
+                    "title": "I confirm the statements above",
+                    "valueOn": "yes",
+                    "valueOff": "no",
+                    "value": "no",
+                    "isRequired": true,
+                    "errorMessage": "Please confirm to submit.",
+                    "label": "Attestation Confirmation"
+                }
+            ],
+            "actions": [
+                {
+                    "type": "Action.Submit",
+                    "title": "Submit to HR",
+                    "style": "positive",
+                    "data": {
+                        "attestChoice": "submit"
+                    }
+                },
+                {
+                    "type": "Action.Submit",
+                    "title": "Go back",
+                    "associatedInputs": "none",
+                    "data": {
+                        "attestChoice": "back"
+                    }
+                }
+            ]
+        }
+      output:
+        binding:
+          attestCheck: Topic.AttestCheck
+          attestChoice: Topic.AttestChoice
+          hrbpChoice: Topic.HRBPChoice
+      outputType:
+        properties:
+          attestCheck: String
+          attestChoice: String
+          hrbpChoice: String
+
+    - kind: ConditionGroup
+      id: handleCardChoice
+      conditions:
+        - id: managerWantsToGoBack
+          condition: =Topic.AttestChoice = "back"
+          actions:
+            - kind: SendActivity
+              id: sendBackToChanges
+              activity: No problem. Tell me what you'd like to change.
+
+            - kind: SetVariable
+              id: setLastAskBack
+              variable: Global.NP_LastAsk
+              value: ="The manager chose to go back before submitting. I asked what they would like to change in the job description."
+
+        - id: notAttested
+          condition: =Topic.AttestCheck <> "yes" || IsBlank(Topic.HRBPChoice)
+          actions:
+            - kind: SendActivity
+              id: sendNeedAttestation
+              activity: To submit, choose an HR Business Partner and confirm the statements on the card. Say **submit** when you're ready, or tell me what you'd like to change.
+
+            - kind: SetVariable
+              id: setLastAskAttest
+              variable: Global.NP_LastAsk
+              value: ="The card was not completed. I asked the manager to say submit when ready, or tell me what to change."
+
+      elseActions:
+        - kind: ConditionGroup
+          id: recordUnresolvedItems
+          conditions:
+            - id: hasUnresolvedItems
+              condition: =!IsBlank(Global.NP_FinalItems)
+              actions:
+                - kind: SetVariable
+                  id: appendUnresolvedToNotes
+                  variable: Global.NP_ManagerNotes
+                  value: =Global.NP_ManagerNotes & "- Submitted without changing these final-check items:" & Char(10) & Global.NP_FinalItems & Char(10)
+
+        - kind: InvokeFlowAction
+          id: saveNewPositionRequest
+          input:
+            binding:
+              text: =Global.NP_Intake.RequestedTitle
+              text_1: =System.User.Email
+              text_2: =Topic.HRBPChoice
+              text_3: |-
+                ="By submitting, I confirm that: This job description reflects the ongoing duties and requirements of the new position. It describes the job, not a specific candidate or employee. The information and business reason I provided are accurate and complete to the best of my knowledge. I understand this position is not final or official until it has been reviewed and approved by HR. I understand I will receive updates throughout the HR review process, including any questions, requested changes, notes, or approval decisions."
+              text_4: =JSON(Global.NP_Intake)
+              text_5: =Global.NP_PeopleLeadership
+              text_6: =JSON(Global.NP_Draft)
+              text_7: =JSON(Global.NP_KSAs)
+              text_8: =Global.NP_TitleReviewJSON
+              text_9: =Global.NP_ComparisonJSON
+              text_10: =Global.NP_FinalCheckJSON
+              text_11: =Global.NP_HardStops
+              text_12: =Global.NP_ManagerNotes
+              text_13: =Global.NP_TitleResponse
+              text_14: =Global.NP_ComparisonResponse
+          output:
+            binding:
+              requestid: Topic.RequestID
+          flowId: 68b6e789-93ee-f111-84e9-6045bd005343
+
+        - kind: SetVariable
+          id: saveRequestID
+          variable: Global.NP_RequestID
+          value: =Topic.RequestID
+
+        - kind:
