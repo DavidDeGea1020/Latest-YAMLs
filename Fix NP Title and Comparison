@@ -1,0 +1,41 @@
+Replace:
+            - kind: SetVariable
+              id: markComparisonDone
+              variable: Global.NP_ComparisonDone
+              value: =true
+
+            - kind: ConditionGroup
+              id: similarJobsFound
+              conditions:
+                - id: hasSimilarJobCodes
+                  condition: =Not(IsBlank(Trim(Topic.SimilarOut.structuredOutput.job_codes)))
+                  actions:
+                    - kind: InvokeFlowAction
+                      id: getJDDetailsForCodes
+                      input:
+                        binding:
+                          text: =Substitute(Topic.SimilarOut.structuredOutput.job_codes, " ", "")
+
+
+With:
+            - kind: SetVariable
+              id: markComparisonDone
+              variable: Global.NP_ComparisonDone
+              value: =true
+
+            - kind: SetVariable
+              id: setSimilarCodes
+              variable: init:Topic.SimilarCodes
+              value: =Substitute(Topic.SimilarOut.structuredOutput.job_codes, " ", "")
+
+            - kind: ConditionGroup
+              id: similarJobsFound
+              conditions:
+                - id: hasSimilarJobCodes
+                  condition: =!IsBlank(Topic.SimilarCodes)
+                  actions:
+                    - kind: InvokeFlowAction
+                      id: getJDDetailsForCodes
+                      input:
+                        binding:
+                          text: =Topic.SimilarCodes
