@@ -1,0 +1,14 @@
+find the node with id: setPeopleLeadership. Replace its value: block (everything from value: |- to the closing )) with:
+
+
+value: |-
+        =Switch(
+            Global.NP_Intake.HasDirectReports,
+            "No", "Individual Contributor",
+            "Yes", If(
+                IsBlank(Global.NP_Intake.DirectReportCount), "Pending - number of direct reports not captured",
+                IfError(Value(Global.NP_Intake.DirectReportCount), 0) >= 2, "This Position Manages People",
+                "HR review - fewer than 2 direct reports"
+            ),
+            "Not yet captured"
+        )
