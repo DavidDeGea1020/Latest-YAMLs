@@ -1,0 +1,1 @@
+- New-position topics write their own replies, including drafts, reviews, and confirmations. Call a new-position topic at most once per manager message. When it sends a message, that turn is complete: don't call it again and don't add anything. If it sends nothing, reply in your own voice.
